@@ -269,6 +269,16 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $addon = $list->of('larena/addon')[0];
         $planner = new PackageBatchPlanner($licence);
         Kit::check($planner->check([$addon], $built) === [], 'A rule on a built-in package holds at the product version.');
+
+        // A built distribution (prepare-release) installs the product's packages as zips from `.larena-artifacts/`.
+        $zipEntry = static fn (string $name, string $url): array => ['name' => $name, 'version' => 'dev-main', 'installation-source' => 'dist',
+            'dist' => ['type' => 'zip', 'url' => $url, 'shasum' => str_repeat('a', 40)]];
+        $distribution = new InstalledPackages('1.3.0', ['larena/admin' => 'dev-main', 'larena/storage' => 'dev-main'],
+            ['larena/admin' => $zipEntry('larena/admin', '.larena-artifacts/larena-admin-dev-main-62cc11584101.zip'),
+                'larena/storage' => $zipEntry('larena/storage', 'https://example.test/larena-storage.zip')], [], [], 0, null, false, [], $site);
+        Kit::check($distribution->isBuiltIn('larena/admin') && $distribution->ruleVersion('larena/admin') === '1.3.0'
+            && !$distribution->isBuiltIn('larena/storage') && $distribution->ruleVersion('larena/storage') === 'dev-main',
+            'A zip from the release\'s .larena-artifacts/ is built in; a zip from anywhere else is not.');
         $branch = new InstalledPackages('1.3.0', ['larena/storage' => 'dev-main'], [], [], [], 0, null, false, [], $site);
         Kit::check(($planner->check([$addon], $branch)[0]['requirement'] ?? null) === 'larena/storage ^1.3 (would be dev-main)', 'Not from the product release: refused as before.');
 

@@ -109,9 +109,8 @@ final readonly class SolutionCheck
                 $undeclared[] = ['reason' => 'solution_setting_undeclared', 'subject' => $key, 'detail' => 'no package of the solution declares it'];
             }
         }
-        if ($undeclared !== []) {
-            throw new SolutionRefused([...$undeclared, ...$refusals]);
-        }
+        // Undeclared keys join the other refusals (rights, a site that is not empty, the planner): all of them together.
+        $refusals = [...$undeclared, ...$refusals];
 
         // S2: rights, all missing ones in one refusal.
         $addons = [];

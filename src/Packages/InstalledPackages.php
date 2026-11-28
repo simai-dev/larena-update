@@ -61,8 +61,9 @@ final readonly class InstalledPackages
 
     /**
      * Whether this package came with the product release itself (§14 stage 4, matrix 34–36): the distribution builds
-     * every `larena/*` package from the product's own path repositories, so `installed.json` has it as `dev-*` with a
-     * `path` dist and no source, and no batch has replaced it ({@see RECORD}). Such a package is exactly as new as the
+     * every `larena/*` package from the product's own repositories, so `installed.json` has it as `dev-*` with no source
+     * and a dist that is the product's own ({@see productDist()}: a `path` in the workspace, a zip from the release's
+     * `.larena-artifacts/` in a built distribution), and no batch has replaced it ({@see RECORD}). Such a package is exactly as new as the
      * product release the site runs. A `dev-*` package from anywhere else (a branch from a repository) is not.
      */
     public function isBuiltIn(string $package): bool
@@ -73,9 +74,25 @@ final readonly class InstalledPackages
         return is_string($version) && str_starts_with($version, 'dev-')
             && str_starts_with($package, 'larena/')
             && !isset($this->kept[$package])
-            && is_array($entry) && is_array($entry['dist'] ?? null) && ($entry['dist']['type'] ?? null) === 'path'
+            && is_array($entry) && self::productDist($entry)
             && ($entry['source'] ?? null) === null
             && VersionConstraint::normalize($this->productVersion) !== null;
+    }
+
+    /**
+     * Whether an installed.json entry's dist is the product's own: a `path` repository (the workspace) or a zip the
+     * release build ships in `.larena-artifacts/` (a built distribution; Larena's publish copies the package zips there).
+     *
+     * @param array<array-key,mixed> $entry
+     */
+    private static function productDist(array $entry): bool
+    {
+        $dist = is_array($entry['dist'] ?? null) ? $entry['dist'] : [];
+        $type = $dist['type'] ?? null;
+        $url = is_string($dist['url'] ?? null) ? $dist['url'] : '';
+
+        return $type === 'path'
+            || ($type === 'zip' && preg_match('#\A(\./)?\.larena-artifacts/[A-Za-z0-9._-]+\.zip\z#D', $url) === 1);
     }
 
     /**
