@@ -8,6 +8,8 @@ return [
     'description' => 'Сайт сам сверяет свои файлы с подписанным списком выпуска и возвращает их, если что-то изменили.',
     'archive_where' => 'Чистые файлы берутся из архива выпуска: :path',
     'archive_none' => 'архива нет',
+    // A newer package release skipped because it does not fit (larena:update:packages, matrix row 19).
+    'newer_incompatible' => ':version вышла, но не подходит: нужна :requirement',
 
     // The page's rights (larena-update-client::integrity.operations.*).
     'operations' => [
@@ -226,6 +228,7 @@ return [
         'update_batch_signature_invalid' => 'список пакетов, выпуск пакета или архив не совпадает с подписью: ничего не установлено.',
         'update_batch_list_stale' => 'список пакетов устарел (срок вышел или он старше уже виденного сайтом): запросите его у сервера обновлений ещё раз.',
         'update_batch_list_invalid' => 'список пакетов неверный.',
+        'update_batch_newer_incompatible' => 'этот выпуск пакета уже вышел, но не подходит сайту: ему нужна другая версия ядра или другого пакета. Ставится последний подходящий выпуск, этот не мешает пачке.',
         'release_key_purpose_differs' => 'файл подписан ключом, которым можно подписывать только списки пакетов: он не принят.',
         'solution_files_missing' => 'рядом с решением нет solution.json или solution.json.sig.',
         'solution_signature_invalid' => 'решение не совпадает с подписью или подписано не ключом выпусков, которому доверяет сайт: ничего не установлено.',

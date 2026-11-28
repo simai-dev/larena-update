@@ -171,7 +171,10 @@ variant A, 2026-11-25: an open product package in a batch is refused with `updat
 is, its list and releases, the compatibility rule and the refusals are shared rules: see [Shared rules](#shared-rules).
 
 How this package does it: `larena:update:packages` shows the batch, `--apply --actor=<subject_ref>` runs it
-(`--only=vendor/name` for an addon the site does not have yet). The list's highest version seen is kept in
+(`--only=vendor/name` for an addon the site does not have yet). For each package it takes the highest release the
+licence covers that fits the site (`Packages\PackageBatchPlanner`); newer releases that do not fit are listed as
+`skipped` (`update_batch_newer_incompatible`, with the unmet rule) and the batch is refused only when no covered
+release fits. The list's highest version seen is kept in
 `storage/app/larena/update/package-list.json`. One cycle runs the release steps: one copy, one new folder
 `releases/<version>-p<list>-<hash>` (the running release with the batch's `vendor/<vendor>/<name>` folders replaced),
 one switch, the health check and on failure the same rollback. The batch release keeps `.larena-signed/` of the

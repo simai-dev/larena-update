@@ -20,8 +20,21 @@ namespace Larena\UpdateClient\Packages;
  * release: the plan leaves them out, and asking for one, or a cycle given one, is `update_batch_open_package`.
  *
  * A package the site does not have yet (a bought addon, a partner module)
- * is installed only when it is asked for by name (`--only`): the newest release the licence covers, with the same
- * rules. Its classes are added to the generated autoloader ({@see PackageAutoload}).
+ * is installed only when it is asked for by name (`--only`), with the same choice and rules. Its classes are added to
+ * the generated autoloader ({@see PackageAutoload}).
+ *
+ * The choice (matrix row 19): for every package, the highest release from the signed list that is newer than installed
+ * (any release for a package not installed yet), that the licence covers (closed packages: released before «updates
+ * until») and that is compatible — its `requires.larena` holds for the product version, its `requires.packages` hold
+ * for the versions after the batch (a built-in package at the product version, {@see InstalledPackages::ruleVersion()})
+ * and the rules of installed packages outside the batch hold for it. Deterministic: packages by name, releases newest
+ * first; every package starts at its newest covered release, and while one does not fit it moves down to the next
+ * covered one, never up again, until nothing moves (it always ends: picks only go down). Releases above the choice
+ * that the licence covers but that do not fit are not a refusal: {@see PackageBatchPlan::$skipped} names each one
+ * with its unmet rule (`update_batch_newer_incompatible`). The newest release the licence does not cover is
+ * {@see PackageBatchPlan::$held} (`update_batch_licence_ended`). Only a package with no compatible covered release is
+ * refused (`update_batch_incompatible`, the rule its newest covered release fails, as before); a plan with a refusal
+ * is never installed.
  */
 final readonly class PackageBatchPlanner
 {
@@ -49,8 +62,9 @@ final readonly class PackageBatchPlanner
         }
         ksort($names, SORT_STRING);
 
-        $chosen = [];
         $held = [];
+        /** @var array<string,list<PackageRelease>> $candidates package => newer releases the licence covers, newest first */
+        $candidates = [];
         foreach (array_keys($names) as $name) {
             $releases = $list->of($name);
             $open = array_filter($releases, static fn (PackageRelease $release): bool => !$release->isPaid());
@@ -77,26 +91,65 @@ final readonly class PackageBatchPlanner
                 }
                 $newer = array_values(array_filter($releases, static fn (PackageRelease $release): bool => version_compare($release->version, $current, '>')));
             }
-            $pick = null;
-            foreach ($newer as $release) {
-                if (!$release->isPaid() || $this->licence->refusal($name, $release->releasedAt) === null) {
-                    $pick = $release;
-                    break;
-                }
-            }
-            if ($pick !== null) {
-                $chosen[] = $pick;
-            }
-            if ($newer !== [] && $pick !== $newer[0]) {
+            $covered = array_values(array_filter($newer, fn (PackageRelease $release): bool => !$release->isPaid() || $this->licence->refusal($name, $release->releasedAt) === null));
+            if ($newer !== [] && ($covered[0] ?? null) !== $newer[0]) {
                 $newest = $newer[0];
                 $held[] = [
                     'package' => $name, 'version' => $newest->version, 'reason' => 'update_batch_licence_ended',
                     'requirement' => self::licenceRequirement((string) $this->licence->refusal($name, $newest->releasedAt), $newest),
                 ];
             }
+            if ($covered !== []) {
+                $candidates[$name] = $covered;
+            }
         }
 
-        return new PackageBatchPlan($list, $chosen, $held, [...$refusals, ...$this->check($chosen, $installed)]);
+        // Every package at its newest covered release; one that does not fit moves down, never up, until nothing moves.
+        $index = array_fill_keys(array_keys($candidates), 0);
+        $none = [];
+        $unmet = [];
+        do {
+            $moved = false;
+            foreach ($candidates as $name => $releases) {
+                if (isset($none[$name])) {
+                    continue;
+                }
+                $after = self::after($installed, $candidates, $index, $name);
+                for ($i = $index[$name]; $i < count($releases); $i++) {
+                    $failed = $this->unmet($releases[$i], $installed, $after, $index);
+                    if ($failed === []) {
+                        break;
+                    }
+                    $unmet[$name][$i] = $failed;
+                }
+                if ($i === count($releases)) {
+                    // No covered release fits: the newest stays, so the check below refuses it as before.
+                    $none[$name] = true;
+                    $i = 0;
+                }
+                if ($i !== $index[$name]) {
+                    $index[$name] = $i;
+                    $moved = true;
+                }
+            }
+        } while ($moved);
+
+        $chosen = [];
+        $skipped = [];
+        foreach ($candidates as $name => $releases) {
+            $chosen[] = $releases[$index[$name]];
+            if (isset($none[$name])) {
+                continue;
+            }
+            for ($i = 0; $i < $index[$name]; $i++) {
+                $skipped[] = [
+                    'package' => $name, 'version' => $releases[$i]->version, 'reason' => 'update_batch_newer_incompatible',
+                    'requirement' => implode('; ', $unmet[$name][$i] ?? ['does not fit']),
+                ];
+            }
+        }
+
+        return new PackageBatchPlan($list, $chosen, $held, [...$refusals, ...$this->check($chosen, $installed)], $skipped);
     }
 
     /**
@@ -163,6 +216,58 @@ final readonly class PackageBatchPlanner
         }
 
         return $refusals;
+    }
+
+    /**
+     * The versions the rules of `$except`'s candidates are checked against: installed (a built-in package at the
+     * product version), every other package at its current pick.
+     *
+     * @param array<string,list<PackageRelease>> $candidates
+     * @param array<string,int>                  $index
+     * @return array<string,string>
+     */
+    private static function after(InstalledPackages $installed, array $candidates, array $index, string $except): array
+    {
+        $after = [];
+        foreach (array_keys($installed->versions) as $name) {
+            $after[$name] = (string) $installed->ruleVersion($name);
+        }
+        foreach ($candidates as $name => $releases) {
+            if ($name !== $except) {
+                $after[$name] = $releases[$index[$name]]->version;
+            }
+        }
+
+        return $after;
+    }
+
+    /**
+     * The rules one release fails against the versions after the batch: its own `requires.larena` and
+     * `requires.packages`, and the rules of installed packages outside the batch on it.
+     *
+     * @param array<string,string> $after
+     * @param array<string,int>    $index the packages of the batch
+     * @return list<string>
+     */
+    private function unmet(PackageRelease $release, InstalledPackages $installed, array $after, array $index): array
+    {
+        $failed = [];
+        if (!VersionConstraint::satisfies($installed->productVersion, $release->requiresLarena)) {
+            $failed[] = 'larena ' . $release->requiresLarena . ' (the site runs ' . $installed->productVersion . ')';
+        }
+        foreach ($release->requiresPackages as $dependency => $rule) {
+            foreach (self::rule($release->package, $dependency, $rule, $after) as $refusal) {
+                $failed[] = $refusal['requirement'];
+            }
+        }
+        foreach ($installed->requirements as $name => $rules) {
+            $rule = $rules['packages'][$release->package] ?? null;
+            if ($name !== $release->package && !isset($index[$name]) && is_string($rule) && !VersionConstraint::satisfies($release->version, $rule)) {
+                $failed[] = $name . ' needs ' . $release->package . ' ' . $rule;
+            }
+        }
+
+        return $failed;
     }
 
     /**

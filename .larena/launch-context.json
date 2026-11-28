@@ -176,6 +176,7 @@
     "src/Release/PreparedRelease.php",
     "src/Release/SignedReleaseCandidate.php",
     "tests/Unit/PackageBatchCycleTest.php",
+    "tests/Unit/PackageBatchChoiceTest.php",
     "tests/Unit/PackageIntegrityTest.php",
     "docs/specs-links.json",
     "resources/lang/en/updates.php",

@@ -8,6 +8,8 @@ return [
     'description' => 'The site checks its own files against the signed list of its release and puts them back if something changed them.',
     'archive_where' => 'Clean files come from the release archive: :path',
     'archive_none' => 'no archive',
+    // A newer package release skipped because it does not fit (larena:update:packages, matrix row 19).
+    'newer_incompatible' => ':version is out but does not fit: it needs :requirement',
 
     // The page's rights (larena-update-client::integrity.operations.*).
     'operations' => [
@@ -226,6 +228,7 @@ return [
         'update_batch_signature_invalid' => 'the package list, a package release or an archive does not match its signature: nothing was installed.',
         'update_batch_list_stale' => 'the package list is out of date (expired, or older than one this site already saw): ask the update server again.',
         'update_batch_list_invalid' => 'the package list is not valid.',
+        'update_batch_newer_incompatible' => 'this package release is out but does not fit the site: it needs another version of the core or of another package. The latest release that fits is taken; this one does not stop the batch.',
         'release_key_purpose_differs' => 'this file is signed by a key that may sign only package lists: it was not taken.',
         'solution_files_missing' => 'the solution has no solution.json or no solution.json.sig next to it.',
         'solution_signature_invalid' => 'the solution does not match its signature, or it is not signed by a release key this site trusts: nothing was installed.',

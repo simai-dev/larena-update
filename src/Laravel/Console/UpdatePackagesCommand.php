@@ -19,8 +19,9 @@ use Throwable;
 
 /**
  * Package updates as one batch (owner variant D, 2026-11-25). Without `--apply` it only shows the batch the signed
- * package list offers this site: the packages that would change, the closed packages the licence does not cover any
- * more, and why a batch cannot go. With `--apply` it downloads the archives and installs the batch in one update cycle
+ * package list offers this site: the packages that would change (the highest compatible release the licence covers,
+ * {@see PackageBatchPlanner}), the closed packages the licence does not cover any more (`held`), the newer releases
+ * skipped because they do not fit the site (`skipped`, one line each with the unmet rule), and why a batch cannot go. With `--apply` it downloads the archives and installs the batch in one update cycle
  * (copy, new release folder, switch, health check, automatic rollback). `larena:update:status` and
  * `larena:update:rollback` see the batch as one cycle. An addon installed again after `larena:update:remove` (same or
  * newer version) is taken off larena/licensing's «removed, data kept» list, so editing comes back on the same data.
@@ -128,6 +129,9 @@ final class UpdatePackagesCommand extends UpdateCommand
             foreach ((array) ($payload['held'] ?? []) as $held) {
                 $lines[] = '  held: ' . $held['package'] . ' ' . $held['version'] . ' — ' . $held['requirement'] . (($text = $this->explain($held['reason'])) !== null ? ' ' . $text : '');
             }
+            foreach ((array) ($payload['skipped'] ?? []) as $skipped) {
+                $lines[] = '  skipped: ' . $skipped['package'] . ' ' . $this->newerIncompatible($skipped['version'], $skipped['requirement']);
+            }
             foreach ((array) ($payload['refusals'] ?? []) as $refusal) {
                 $lines[] = '  ' . $refusal['package'] . ': ' . $refusal['reason'] . ' — ' . $refusal['requirement'];
             }
@@ -162,7 +166,25 @@ final class UpdatePackagesCommand extends UpdateCommand
             'list_expires_at' => $plan->list->expiresAt->format(DATE_ATOM),
             'packages' => $packages,
             'held' => $plan->held,
+            'skipped' => $plan->skipped,
             'refusals' => $plan->refusals,
         ];
+    }
+
+    /** «0.1.2 вышла, но не подходит: нужна larena/storage >=99 (would be 1.7.5)» in the site's language. */
+    private function newerIncompatible(string $version, string $requirement): string
+    {
+        $fallback = $version . ' is out but does not fit: it needs ' . $requirement;
+        if (!isset($this->laravel) || !$this->laravel->bound('translator')) {
+            return $fallback;
+        }
+        $key = 'larena-update-client::integrity.newer_incompatible';
+        try {
+            $text = $this->laravel->make('translator')->get($key, ['version' => $version, 'requirement' => $requirement]);
+        } catch (Throwable) {
+            return $fallback;
+        }
+
+        return is_string($text) && $text !== $key && $text !== '' ? $text : $fallback;
     }
 }
