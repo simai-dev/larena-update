@@ -115,6 +115,13 @@ folders `file:///path` with the layout the release step writes
 goes into an address, a log or an error, and without it requests go as before.
 `ReleaseSource::entitlement()` asks `GET <source>/entitlement` with the same
 header and returns the raw answer (only `schema_version` 1 is checked).
+A closed package the site's licence does not cover (no «updates until» for it in the snapshot) goes with the partner
+developer key instead (`Packages\PackageDeveloperKey`, `SiteDeveloperPackageKey` over larena/licensing's
+`DeveloperKeyAccess`, Specs §5.6): `Authorization: Bearer ldk_…` only for the closed packages its verified, active access
+lists (or `*`); open, unlisted and licensed packages keep the site key. An access that is missing, ended or revoked
+refuses such a download before any request (`update_developer_access_missing`, `update_developer_access_expired`,
+`update_developer_access_revoked`); the server's `developer_key_*` refusals map to the same codes and
+`package_not_in_developer_key` to `update_developer_package_missing`, with words in ru and en.
 The update server's newest release comes through its signed channel index (`Source\ReleaseIndex`, the one place of
 the rule; contract agreed with Larena Server 2026-11-28): `<source>/index.json` + `index.json.sig`
 (`larena.release-index`: `product`, `channel`, `list_version` growing with every publish or revocation, `expires_at`

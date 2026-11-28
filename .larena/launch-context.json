@@ -237,7 +237,10 @@
     "src/Laravel/SolutionInstall.php",
     "src/Laravel/SolutionWords.php",
     "src/Solutions/SolutionOperations.php",
-    "tests/Unit/SolutionAdminTest.php"
+    "tests/Unit/SolutionAdminTest.php",
+    "src/Packages/PackageDeveloperKey.php",
+    "src/Packages/SiteDeveloperPackageKey.php",
+    "tests/Unit/DeveloperKeyDownloadTest.php"
   ],
   "forbidden_files": [
     "resources/*",

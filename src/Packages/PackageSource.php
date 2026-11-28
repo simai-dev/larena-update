@@ -25,6 +25,11 @@ use Throwable;
  * (`<downloads>/packages/<vendor>/<name>/<version>/`) up to its signed size and checked against its signed sha256 —
  * a different file is removed and refused (`update_batch_signature_invalid`). The site key goes as
  * `Authorization: Bearer` to HTTPS sources only, never into an address or a reason.
+ *
+ * A closed package the site's licence does not cover goes with the partner developer key instead when its access lists
+ * it ({@see PackageDeveloperKey}, Specs §5.6); an access that is missing, ended or revoked refuses the download before
+ * anything is asked (`update_developer_access_missing|expired|revoked`). The server's developer refusals map to the
+ * same codes, and `package_not_in_developer_key` to `update_developer_package_missing`.
  */
 final class PackageSource
 {
@@ -44,6 +49,7 @@ final class PackageSource
         private readonly int $timeoutSeconds = 600,
         private readonly int $connectTimeoutSeconds = 15,
         #[\SensitiveParameter] private readonly ?string $siteKey = null,
+        private readonly ?PackageDeveloperKey $developerKey = null,
     ) {
         foreach ($sources as $source) {
             $source = is_string($source) ? rtrim(trim($source), '/') : '';
@@ -120,13 +126,17 @@ final class PackageSource
                 throw new RuntimeException('update_download_failed');
             }
         } else {
+            $refusal = $release->isPaid() ? $this->developerKey?->refusal($release->package) : null;
+            if ($refusal !== null) {
+                throw new RuntimeException($refusal);
+            }
             $response = $this->http->send(new UpdateHttpRequest(
-                'GET', $source . '/' . self::encode($path), $this->headers($source), timeoutSeconds: $this->timeoutSeconds,
+                'GET', $source . '/' . self::encode($path), $this->downloadHeaders($source, $release), timeoutSeconds: $this->timeoutSeconds,
                 maxBytes: $release->archiveBytes, sinkPath: $archive, followRedirects: true, connectTimeoutSeconds: $this->connectTimeoutSeconds,
             ));
             if (!$response->successful()) {
                 ReleaseDirectory::remove($archive);
-                throw new RuntimeException($this->refusal($source, $response));
+                throw new RuntimeException($this->refusal($source, $response, $this->downloadHeaders($source, $release)));
             }
         }
         try {
@@ -171,18 +181,36 @@ final class PackageSource
         return $response->body;
     }
 
-    /** A 401/403 with the update server's refusal code, as {@see \Larena\UpdateClient\Source\ReleaseSource} names it. */
-    private function refusal(string $source, UpdateHttpResponse $response): string
+    /**
+     * A 401/403 with the update server's refusal code, as {@see \Larena\UpdateClient\Source\ReleaseSource} names it;
+     * a developer key's refusals (401, 403, 404 `developer_key_unknown`) by their own codes.
+     *
+     * @param array<string,string>|null $sent the headers the request went with (the source's by default)
+     */
+    private function refusal(string $source, UpdateHttpResponse $response, ?array $sent = null): string
     {
-        if ($response->status !== 401 && $response->status !== 403) {
+        if (!in_array($response->status, [401, 403, 404], true)) {
             return 'update_download_failed';
         }
         $answer = strlen($response->body) <= 4096 ? json_decode($response->body, true, 8) : null;
         $code = is_array($answer) && is_string($answer['error'] ?? null) ? $answer['error'] : null;
+        $developer = match ($code) {
+            'developer_key_expired' => 'update_developer_access_expired',
+            'developer_key_revoked' => 'update_developer_access_revoked',
+            'developer_key_required', 'developer_key_unknown' => 'update_developer_access_missing',
+            'package_not_in_developer_key' => 'update_developer_package_missing',
+            default => null,
+        };
+        if ($developer !== null) {
+            return $developer;
+        }
+        if ($response->status === 404) {
+            return 'update_download_failed';
+        }
 
         return match (true) {
             in_array($code, ['license_required', 'license_expired', 'license_revoked', 'license_suspended'], true) => 'update_' . $code,
-            $code === 'site_key_required', $response->status === 401 => $this->headers($source) !== [] ? 'update_site_key_rejected' : 'update_site_key_required',
+            $code === 'site_key_required', $response->status === 401 => ($sent ?? $this->headers($source)) !== [] ? 'update_site_key_rejected' : 'update_site_key_required',
             default => 'update_download_failed',
         };
     }
@@ -194,6 +222,23 @@ final class PackageSource
 
         return $key === '' || self::folder($source) !== null || preg_match('/\A[\x21-\x7e]{1,4096}\z/D', $key) !== 1
             ? [] : ['Authorization' => 'Bearer ' . $key];
+    }
+
+    /**
+     * The headers of an archive download: for a closed package the developer key when {@see PackageDeveloperKey} gives
+     * one, else the site key as for the list.
+     *
+     * @return array<string,string>
+     */
+    private function downloadHeaders(string $source, PackageRelease $release): array
+    {
+        if (self::folder($source) !== null || !$release->isPaid() || $this->developerKey === null) {
+            return $this->headers($source);
+        }
+        $key = $this->developerKey->bearer($release->package);
+        $key = $key === null ? '' : trim($key);
+
+        return $key !== '' && preg_match('/\A[\x21-\x7e]{1,4096}\z/D', $key) === 1 ? ['Authorization' => 'Bearer ' . $key] : $this->headers($source);
     }
 
     private function directory(string $relative): string

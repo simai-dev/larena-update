@@ -88,6 +88,8 @@ final class UpdateClientServiceProvider extends ServiceProvider
                 },
                 static fn (): ?\Larena\Licensing\Site\SiteLicensing => class_exists(\Larena\Licensing\Site\SiteLicensing::class) && $app->bound(\Larena\Licensing\Site\SiteLicensing::class)
                     ? $app->make(\Larena\Licensing\Site\SiteLicensing::class) : null,
+                static fn (): ?\Larena\Licensing\Site\DeveloperKeyAccess => class_exists(\Larena\Licensing\Site\DeveloperKeyAccess::class) && $app->bound(\Larena\Licensing\Site\DeveloperKeyAccess::class)
+                    ? $app->make(\Larena\Licensing\Site\DeveloperKeyAccess::class) : null,
             );
         });
     }

@@ -18,11 +18,13 @@ use Larena\UpdateClient\Enums\ArtifactVerificationStatus;
 use Larena\UpdateClient\Packages\PackageBatch;
 use Larena\UpdateClient\Packages\PackageBatchCandidate;
 use Larena\UpdateClient\Packages\PackageBatchPlan;
+use Larena\UpdateClient\Packages\PackageDeveloperKey;
 use Larena\UpdateClient\Packages\PackageListState;
 use Larena\UpdateClient\Packages\PackageListVerifier;
 use Larena\UpdateClient\Packages\PackageRemovalCandidate;
 use Larena\UpdateClient\Packages\PackageSource;
 use Larena\UpdateClient\Packages\PackageUpdateLicence;
+use Larena\UpdateClient\Packages\SiteDeveloperPackageKey;
 use Larena\UpdateClient\Packages\SiteLicensingUpdateLicence;
 use Larena\UpdateClient\Release\ReleaseArchiveExtractor;
 use Larena\UpdateClient\Release\ReleaseDirectory;
@@ -81,6 +83,7 @@ final readonly class SiteUpdateClient
      * @param Closure(): PDO      $database  the site database connection
      * @param (Closure(): PDO)|null $reconnect a new connection to the site database (after a restore replaced it)
      * @param (Closure(): ?\Larena\Licensing\Site\SiteLicensing)|null $licensing the site's licence (larena/licensing)
+     * @param (Closure(): ?\Larena\Licensing\Site\DeveloperKeyAccess)|null $developerKey the partner developer key (larena/licensing)
      */
     public function __construct(
         private array $config,
@@ -92,6 +95,7 @@ final readonly class SiteUpdateClient
         private ArtisanRunner $artisan,
         private ?Closure $reconnect = null,
         private ?Closure $licensing = null,
+        private ?Closure $developerKey = null,
     ) {
     }
 
@@ -389,7 +393,20 @@ final readonly class SiteUpdateClient
             self::int($download['timeout'] ?? null, 600),
             self::int($download['connect_timeout'] ?? null, 15),
             is_string($this->config['site_key'] ?? null) ? $this->config['site_key'] : null,
+            $this->packageDeveloperKey(),
         );
+    }
+
+    /** The developer key for closed packages the licence does not cover (Specs §5.6), where larena/licensing has one. */
+    public function packageDeveloperKey(): ?PackageDeveloperKey
+    {
+        $access = $this->developerKey !== null ? ($this->developerKey)() : null;
+        if (!$access instanceof \Larena\Licensing\Site\DeveloperKeyAccess) {
+            return null;
+        }
+        $licensing = $this->licensing !== null ? ($this->licensing)() : null;
+
+        return new SiteDeveloperPackageKey($access, $licensing instanceof \Larena\Licensing\Site\SiteLicensing ? $licensing : null);
     }
 
     public function packageListVerifier(): PackageListVerifier
