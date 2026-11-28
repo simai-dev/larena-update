@@ -12,7 +12,8 @@ namespace Larena\UpdateClient\Packages;
  * Compatibility: every release's `requires.larena` holds for the product version the site runs, every
  * `requires.packages` rule holds for the version that package will have after the batch, and the packages a batch
  * installed earlier keep their own rules. A package whose installed version is not a number (`dev-main`) cannot be
- * compared, so it is refused, never guessed.
+ * compared, so it is refused, never guessed. Only as a dependency in another release's `requires.packages`, a package
+ * that came with the product release counts at the product version ({@see InstalledPackages::ruleVersion()}).
  *
  * Owner variant A (decision 2026-11-26): a batch installs or updates only closed packages (`distribution: closed` in
  * the signed package release: paid addons, partner modules). The product's own open packages come with the product
@@ -108,7 +109,11 @@ final readonly class PackageBatchPlanner
     public function check(array $releases, InstalledPackages $installed): array
     {
         $refusals = [];
-        $after = $installed->versions;
+        // The rules of other packages see a package that came with the product release at the product version.
+        $after = [];
+        foreach (array_keys($installed->versions) as $name) {
+            $after[$name] = (string) $installed->ruleVersion($name);
+        }
         $batch = [];
         foreach ($releases as $release) {
             $after[$release->package] = $release->version;

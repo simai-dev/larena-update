@@ -22,7 +22,9 @@ use Throwable;
  * its signed package release, or of its `module.yaml` when it is installed already (`solution_setting_undeclared`).
  *
  * S2, all refusals together:
- * - packages: one already installed in a version the solution's rule takes is `present`; any other comes from the
+ * - packages: one already installed in a version the solution's rule takes is `present` (a package that came with the
+ *   product release, `dev-main` in `installed.json`, is at the product version: {@see InstalledPackages::ruleVersion()});
+ *   any other comes from the
  *   signed package list (the newest release its rule takes; none: `solution_package_unavailable`, no list:
  *   `solution_package_list_unavailable`) and is checked by the batch planner ({@see PackageBatchPlanner::check()}:
  *   its `update_batch_*` refusals as they are);
@@ -55,7 +57,8 @@ final readonly class SolutionCheck
         $listFailed = null;
         foreach ($solution->packages as $package) {
             $name = $package['name'];
-            $current = $installed->versions[$name] ?? null;
+            // A package that came with the product release is at the product's version ({@see InstalledPackages::ruleVersion()}).
+            $current = $installed->ruleVersion($name);
             if ($current !== null && VersionConstraint::satisfies($current, $package['version'])) {
                 $present[$name] = $current;
                 continue;

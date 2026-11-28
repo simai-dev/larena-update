@@ -32,11 +32,11 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
     $now = new DateTimeImmutable('2026-11-28T12:00:00+00:00');
 
     // The signed package list: a closed shop addon and a closed crm addon, each declaring its settings.
-    $package = static function (string $name, string $version, array $settings, string $larena = '>=1.3 <2.0') use ($sign, $releaseSecret): array {
+    $package = static function (string $name, string $version, array $settings, string $larena = '>=1.3 <2.0', array $packages = []) use ($sign, $releaseSecret): array {
         $bytes = (string) json_encode(['schema' => 'larena.package-release', 'schema_version' => 1, 'product' => 'larena', 'package' => $name,
             'version' => $version, 'released_at' => '2026-11-20T10:00:00+00:00', 'distribution' => 'closed',
             'archive' => ['file' => str_replace('/', '-', $name) . '-' . $version . '.tar.gz', 'sha256' => str_repeat('a', 64), 'bytes' => 10],
-            'requires' => ['larena' => $larena, 'packages' => []], 'backward_incompatible_migrations' => false, 'settings' => $settings], JSON_UNESCAPED_SLASHES);
+            'requires' => ['larena' => $larena, 'packages' => $packages], 'backward_incompatible_migrations' => false, 'settings' => $settings], JSON_UNESCAPED_SLASHES);
 
         return ['release' => $bytes, 'signature' => json_decode($sign($bytes, $releaseSecret), true)];
     };
@@ -46,6 +46,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
             $package('larena/shop', '1.1.0', ['shop.currency', 'shop.vat_included']),
             $package('larena/crm', '2.0.0', ['crm.pipeline']),
             $package('larena/future', '1.0.0', [], '>=2.0'),
+            $package('larena/addon', '1.0.0', [], '>=1.3 <2.0', ['larena/storage' => '^1.3']),
         ]], JSON_UNESCAPED_SLASHES);
     $list = (new PackageListVerifier($verifier))->verify($listBytes, $sign($listBytes, $listSecret, 'list.main'), 'stable', $now);
     $listReads = 0;
@@ -224,6 +225,52 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $listReads = 0;
         $write(['packages' => [['name' => 'larena/storage', 'version' => '^1.0', 'capability' => null]], 'settings' => ['storage.page_size' => 20]]);
         Kit::check($check->check($root, $installed, $packageList)->install === [] && $listReads === 0, 'A solution of installed packages needs no package list.');
+
+        // A package that came with the product release (`dev-main`, a path dist, no source) is at the product version.
+        mkdir($site . '/vendor/larena/admin', 0755, true);
+        file_put_contents($site . '/vendor/larena/admin/module.yaml', "package: larena/admin\nsettings:\n  - admin.brand_title\n");
+        $productEntry = static fn (string $name): array => ['name' => $name, 'version' => 'dev-main', 'source' => null, 'installation-source' => 'dist',
+            'dist' => ['type' => 'path', 'url' => '../larena-workspace/packages/' . substr($name, 7), 'reference' => str_repeat('c', 40)]];
+        $built = new InstalledPackages('1.3.0', ['larena/core' => '1.3.0', 'larena/admin' => 'dev-main', 'larena/storage' => 'dev-main', 'larena/wiki' => 'dev-main'],
+            ['larena/admin' => $productEntry('larena/admin'), 'larena/storage' => $productEntry('larena/storage'),
+                'larena/wiki' => ['name' => 'larena/wiki', 'version' => 'dev-main', 'source' => ['type' => 'git', 'url' => 'https://git.example.test/wiki.git', 'reference' => 'main'],
+                    'dist' => null]], [], [], 0, null, false, [], $site);
+        $builtRefusals = static function () use ($check, $root, $built, $packageList): array {
+            try {
+                $check->check($root, $built, $packageList);
+            } catch (SolutionRefused $refused) {
+                return $refused->refusals;
+            }
+
+            return [];
+        };
+        Kit::check($built->isBuiltIn('larena/admin') && $built->ruleVersion('larena/admin') === '1.3.0' && !$built->isBuiltIn('larena/wiki')
+            && $built->ruleVersion('larena/wiki') === 'dev-main' && !$built->isBuiltIn('larena/core') && $built->ruleVersion('larena/none') === null,
+            'Only a dev-main package from the product release is at the product version.');
+        $listReads = 0;
+        $write(['packages' => [['name' => 'larena/admin', 'version' => '*', 'capability' => null], ['name' => 'larena/storage', 'version' => '>=1.2 <2.0', 'capability' => null]],
+            'settings' => ['admin.brand_title' => 'Магазин', 'storage.page_size' => 20]]);
+        $plan = $check->check($root, $built, $packageList);
+        Kit::check($plan->present === ['larena/admin' => '1.3.0', 'larena/storage' => '1.3.0'] && $plan->install === [] && $listReads === 0,
+            'A built-in package with * or a range holding the product version is present; no package list is read.');
+        Kit::check($plan->declared === ['admin.brand_title', 'storage.history_keep', 'storage.page_size'], 'Its installed module.yaml settings are the declared keys.');
+        $write(['packages' => [['name' => 'larena/storage', 'version' => '^1.4', 'capability' => null]], 'settings' => []]);
+        $refused = $builtRefusals();
+        Kit::check(count($refused) === 1 && $refused[0]['reason'] === 'solution_package_unavailable' && $refused[0]['subject'] === 'larena/storage',
+            'A range without the product version is refused as before.');
+        $write(['packages' => [['name' => 'larena/storage', 'version' => '^1.4', 'capability' => null]], 'settings' => ['storage.page_size' => 20]]);
+        Kit::check(array_column($builtRefusals(), 'reason') === ['solution_setting_undeclared', 'solution_package_unavailable'],
+            'Out of the range, its settings are not declared either.');
+        $write(['packages' => [['name' => 'larena/wiki', 'version' => '*', 'capability' => null]], 'settings' => []]);
+        $refused = $builtRefusals();
+        Kit::check(count($refused) === 1 && $refused[0]['reason'] === 'solution_package_unavailable' && $refused[0]['subject'] === 'larena/wiki',
+            'A dev-main package not from the product release is refused as before.');
+        // The batch planner: another release's rule sees the built-in package at the product version.
+        $addon = $list->of('larena/addon')[0];
+        $planner = new PackageBatchPlanner($licence);
+        Kit::check($planner->check([$addon], $built) === [], 'A rule on a built-in package holds at the product version.');
+        $branch = new InstalledPackages('1.3.0', ['larena/storage' => 'dev-main'], [], [], [], 0, null, false, [], $site);
+        Kit::check(($planner->check([$addon], $branch)[0]['requirement'] ?? null) === 'larena/storage ^1.3 (would be dev-main)', 'Not from the product release: refused as before.');
 
         // The secret rules on their own.
         foreach (['db.password', 'mail.smtp_pass', 'api.token', 'payments.private_key', 'shop.licensekey', 'x.client_secret'] as $key) {

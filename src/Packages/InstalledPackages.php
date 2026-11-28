@@ -20,7 +20,9 @@ use RuntimeException;
  *   is authoritative (the distribution builds with `--classmap-authoritative`): then a class file that is not in the
  *   map cannot load.
  *
- * A version that is not `major.minor.patch` (`dev-main`) is kept as it is: no version rule can hold for it.
+ * A version that is not `major.minor.patch` (`dev-main`) is kept as it is: no version rule can hold for it — except for
+ * a package that came with the product release ({@see isBuiltIn()}): it is at the product's version, and the version
+ * rules of solutions and of other packages are checked against that ({@see ruleVersion()}).
  */
 final readonly class InstalledPackages
 {
@@ -55,6 +57,38 @@ final readonly class InstalledPackages
     public function isAdded(string $package): bool
     {
         return in_array($package, $this->added, true);
+    }
+
+    /**
+     * Whether this package came with the product release itself (§14 stage 4, matrix 34–36): the distribution builds
+     * every `larena/*` package from the product's own path repositories, so `installed.json` has it as `dev-*` with a
+     * `path` dist and no source, and no batch has replaced it ({@see RECORD}). Such a package is exactly as new as the
+     * product release the site runs. A `dev-*` package from anywhere else (a branch from a repository) is not.
+     */
+    public function isBuiltIn(string $package): bool
+    {
+        $version = $this->versions[$package] ?? null;
+        $entry = $this->composer[$package] ?? null;
+
+        return is_string($version) && str_starts_with($version, 'dev-')
+            && str_starts_with($package, 'larena/')
+            && !isset($this->kept[$package])
+            && is_array($entry) && is_array($entry['dist'] ?? null) && ($entry['dist']['type'] ?? null) === 'path'
+            && ($entry['source'] ?? null) === null
+            && VersionConstraint::normalize($this->productVersion) !== null;
+    }
+
+    /**
+     * The version a version rule is checked against: the installed version, or the product version for a package
+     * that came with the product release ({@see isBuiltIn()}); null when the package is not installed.
+     */
+    public function ruleVersion(string $package): ?string
+    {
+        if (!isset($this->versions[$package])) {
+            return null;
+        }
+
+        return $this->isBuiltIn($package) ? $this->productVersion : $this->versions[$package];
     }
 
     public static function read(string $releaseDirectory, string $productVersion): self
