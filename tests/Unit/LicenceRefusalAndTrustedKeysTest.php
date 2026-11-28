@@ -47,6 +47,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
             [403, '{"error":"license_required"}', $siteKey, 'update_license_required'],
             [403, '{"error":"license_expired"}', $siteKey, 'update_license_expired'],
             [403, '{"error":"license_revoked"}', $siteKey, 'update_license_revoked'],
+            [403, '{"error":"license_suspended"}', $siteKey, 'update_license_suspended'],
             [403, '{"code":"license_required"}', $siteKey, 'update_license_required'],
             [401, '{"error":"site_key_required"}', null, 'update_site_key_required'],
             [401, '{"error":"site_key_required"}', $siteKey, 'update_site_key_rejected'],
@@ -82,6 +83,10 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         Kit::check(Kit::reason(static fn () => $from->download('1.3.0', '1.2.0')) === 'update_license_required'
             && $from->errors() === [$github => 'update_release_not_found', $server => 'update_license_required'], 'The licence refusal must be the reason of the call.');
 
+        // A suspended licence closes the description and the newest-release check too, with its own reason.
+        $http = new FakeUpdateHttpClient(static fn (): array => [403, '{"error":"license_suspended"}']);
+        Kit::check(Kit::reason(static fn () => $source($http, $siteKey)->latest('1.2.0')) === 'update_license_suspended', 'A suspended licence must be named on a check.');
+
         // Never the key, never the server's body: a body echoing the key is not a known code.
         $echo = '{"error":"' . $siteKey . '","detail":"' . $siteKey . '"}';
         $previous = ini_set('zend.exception_ignore_args', '0');
@@ -103,7 +108,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         // Words for every new reason, in every language the package carries.
         foreach (glob(dirname(__DIR__, 2) . '/resources/lang/*/integrity.php') ?: [] as $file) {
             $reasons = (require $file)['reasons'] ?? [];
-            foreach (['update_license_required', 'update_license_expired', 'update_license_revoked', 'update_site_key_required', 'update_site_key_rejected', 'update_download_failed'] as $code) {
+            foreach (['update_license_required', 'update_license_expired', 'update_license_revoked', 'update_license_suspended', 'update_site_key_required', 'update_site_key_rejected', 'update_download_failed'] as $code) {
                 Kit::check(is_string($reasons[$code] ?? null) && $reasons[$code] !== '', "Words for $code must be in $file.");
             }
         }

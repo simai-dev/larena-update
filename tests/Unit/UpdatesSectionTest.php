@@ -89,6 +89,18 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $failed = $down->check();
         Kit::check(!$failed['done'] && preg_match('/\Aupdate_[a-z_]+\z/', $failed['reason']) === 1 && $down->overview()['check']['status'] === 'failed', 'A failed check keeps its reason code: ' . $failed['reason']);
 
+        // A suspended licence (403 license_suspended): the page keeps its own reason and has words for it.
+        $closed = new SiteUpdates(static fn (): SiteUpdateClient => new SiteUpdateClient(
+            ['trusted_keys' => ['release.test' => $public], 'site_root' => $root, 'sources' => [$server], 'site_key' => 'site_key_for_tests_0001'],
+            $root . '/releases/1.2.0', 'https://site.example.test', static fn (): PDO => new PDO('sqlite:' . $database), new MemoryLogger(),
+            new FakeUpdateHttpClient(static fn (): array => [403, '{"error":"license_suspended"}']), new FakeArtisanRunner(static fn (): string => '')), $root . '/storage/suspended.json');
+        $suspended = $closed->check();
+        Kit::check(!$suspended['done'] && $suspended['reason'] === 'update_license_suspended' && $closed->overview()['check']['reason'] === 'update_license_suspended', 'A suspended licence is its own reason on the page: ' . $suspended['reason']);
+        foreach (['ru' => 'Лицензия приостановлена', 'en' => 'licence is suspended'] as $locale => $needle) {
+            $reasons = (require dirname(__DIR__, 2) . '/resources/lang/' . $locale . '/integrity.php')['reasons'];
+            Kit::check(str_contains((string) ($reasons['update_license_suspended'] ?? ''), mb_strtolower(mb_substr($needle, 0, 1)) . mb_substr($needle, 1)), $locale . ' words for a suspended licence');
+        }
+
         // A store without its table: the journal says why.
         $empty = new SiteUpdates(static fn (): SiteUpdateClient => new SiteUpdateClient(
             ['trusted_keys' => ['release.test' => $public], 'site_root' => $root, 'sources' => [$server]],

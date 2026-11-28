@@ -43,7 +43,8 @@ use Throwable;
  *
  * A refused download names its real reason (auditor msg-68c8decb, 2026-11-24): a 401/403 with the update server's
  * refusal code becomes `update_license_required`, `update_license_expired`, `update_license_revoked`,
- * `update_site_key_required` or `update_site_key_rejected` ({@see refusal()}); any other failure stays
+ * `update_license_suspended`, `update_site_key_required` or `update_site_key_rejected` ({@see refusal()}); any other
+ * failure stays
  * `update_download_failed`.
  *
  * The update server's newest release comes through its signed channel index ({@see ReleaseIndex}, matrix 3): first
@@ -502,7 +503,8 @@ final class ReleaseSource
      *
      * - `license_required` (the site has no licence for the product, or the server does not know its key) →
      *   `update_license_required`; `license_expired` → `update_license_expired`; `license_revoked` →
-     *   `update_license_revoked`;
+     *   `update_license_revoked`; `license_suspended` (a suspended licence: archives, links and closed packages are
+     *   closed until it is restored) → `update_license_suspended`;
      * - 401 or `site_key_required`: without a site key `update_site_key_required`, with one `update_site_key_rejected`.
      *
      * Only the code is read, from at most {@see MAX_REFUSAL_BYTES}; the body itself and the key never go into a reason.
@@ -529,6 +531,7 @@ final class ReleaseSource
             $code === 'license_required' => 'update_license_required',
             $code === 'license_expired' => 'update_license_expired',
             $code === 'license_revoked' => 'update_license_revoked',
+            $code === 'license_suspended' => 'update_license_suspended',
             $code === 'site_key_required', $response->status === 401 => $keySent ? 'update_site_key_rejected' : 'update_site_key_required',
             default => $fallback,
         };

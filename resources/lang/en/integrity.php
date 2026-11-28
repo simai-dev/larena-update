@@ -213,6 +213,7 @@ return [
         'update_license_required' => 'the update server has no licence for this site: add the licence to the site in the registration, or check its site key.',
         'update_license_expired' => 'the licence of this site has expired: renew it to take updates.',
         'update_license_revoked' => 'the licence of this site was revoked.',
+        'update_license_suspended' => 'the licence is suspended — update downloads are closed until it is restored.',
         'update_site_key_required' => 'the update server needs the site key: set LARENA_UPDATE_SITE_KEY in .env.',
         'update_site_key_rejected' => 'the update server did not accept the site key: check LARENA_UPDATE_SITE_KEY in .env.',
         'update_download_failed' => 'the release could not be downloaded.',

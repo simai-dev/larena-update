@@ -181,7 +181,7 @@ final class PackageSource
         $code = is_array($answer) && is_string($answer['error'] ?? null) ? $answer['error'] : null;
 
         return match (true) {
-            in_array($code, ['license_required', 'license_expired', 'license_revoked'], true) => 'update_' . $code,
+            in_array($code, ['license_required', 'license_expired', 'license_revoked', 'license_suspended'], true) => 'update_' . $code,
             $code === 'site_key_required', $response->status === 401 => $this->headers($source) !== [] ? 'update_site_key_rejected' : 'update_site_key_required',
             default => 'update_download_failed',
         };

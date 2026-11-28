@@ -97,8 +97,9 @@ A key's `purpose` is `release` (the default; shipped keys are release keys) or `
 verifies only package lists (`packages.json`) and never a release, a package release, `index.json`, `keys.json` or a
 solution (`release_key_purpose_differs`); a known id keeps its purpose.
 A refused download names its reason: `update_license_required`,
-`update_license_expired`, `update_license_revoked` (the update server's
-`license_*` code), `update_site_key_required` (no site key) or
+`update_license_expired`, `update_license_revoked`, `update_license_suspended`
+(the update server's `license_*` code; a suspended licence closes archives,
+links and closed packages until it is restored), `update_site_key_required` (no site key) or
 `update_site_key_rejected` (a 401 with a key); other failures stay
 `update_download_failed`.
 Sources (`LARENA_UPDATE_SOURCES`, in order) are HTTPS release pages or local

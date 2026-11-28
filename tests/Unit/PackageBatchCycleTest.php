@@ -371,6 +371,14 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         Kit::check(($http->requests[0]->headers['Authorization'] ?? null) === 'Bearer site_key_for_tests_0001'
             && preg_grep('/github\.com/', $http->urls()) === [], 'the site key goes to the update server, never to GitHub');
         Kit::check(Kit::reason(fn () => $packages->download($fetched->find('larena/telephony', '1.2.0'), $from)) === 'update_license_expired', 'a refused closed archive names the licence');
+        // A suspended licence: the update server closes archives and the list alike (403 license_suspended).
+        $suspended = FakeUpdateHttpClient::serving([
+            $source . '/packages/packages.json' => [403, '{"error":"license_suspended"}'],
+            $source . '/packages/download/larena/telephony/v1.2.0/larena-telephony-1.2.0.tar.gz' => [403, '{"error":"license_suspended"}'],
+        ]);
+        $closed = new PackageSource($suspended, [$source], $root . '/downloads-suspended', siteKey: 'site_key_for_tests_0001');
+        Kit::check(Kit::reason(fn () => $closed->download($fetched->find('larena/telephony', '1.2.0'), $from)) === 'update_license_suspended', 'a suspended licence closes a closed archive with its own reason');
+        Kit::check(Kit::reason(fn () => $closed->list()) === 'update_license_suspended' && $closed->errors() === [$source => 'update_license_suspended'], 'a suspended licence closes the package list with its own reason');
         Kit::check(Kit::reason(fn () => (new PackageSource($http, ['https://github.com/simai/larena/releases'], $root . '/d2'))->list()) === 'update_batch_source_missing', 'GitHub has no package list');
 
         // The Laravel composition: the same sources, the request a batch cycle runs under, no licensing → no paid update.
