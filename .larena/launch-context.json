@@ -230,7 +230,14 @@
     "src/Laravel/Console/SolutionSettingsCommand.php",
     "tests/Unit/SolutionInstallTest.php",
     "src/Source/ReleaseIndex.php",
-    "tests/Unit/ReleaseIndexTest.php"
+    "tests/Unit/ReleaseIndexTest.php",
+    "src/Laravel/Admin/SolutionAdminService.php",
+    "src/Laravel/Admin/SolutionJobHandler.php",
+    "src/Laravel/ArtisanCommandFailed.php",
+    "src/Laravel/SolutionInstall.php",
+    "src/Laravel/SolutionWords.php",
+    "src/Solutions/SolutionOperations.php",
+    "tests/Unit/SolutionAdminTest.php"
   ],
   "forbidden_files": [
     "resources/*",

@@ -4,15 +4,7 @@ declare(strict_types=1);
 
 namespace Larena\UpdateClient\Laravel\Console;
 
-use Larena\Licensing\Site\SiteDataAccess;
 use Larena\UpdateClient\Enums\UpdateCycleState;
-use Larena\UpdateClient\Laravel\SiteUpdateClient;
-use Larena\UpdateClient\Packages\PackageBatch;
-use Larena\UpdateClient\Solutions\SolutionCandidate;
-use Larena\UpdateClient\Solutions\SolutionFolder;
-use Larena\UpdateClient\Solutions\SolutionVerifier;
-use RuntimeException;
-use Throwable;
 
 /**
  * `larena:solution:install <dir|solution.json> --apply --actor=<subject_ref>` (§14 stage 4, S3, matrix 34). The check
@@ -40,65 +32,17 @@ final class SolutionInstallCommand extends SolutionCommand
 
     protected $description = 'Install a signed solution on a clean site in one cycle: copy, packages, SitePack, settings, health, automatic rollback.';
 
-    public function handle(SiteUpdateClient $client, SiteDataAccess $data): int
+    public function handle(): int
     {
-        return $this->respond(function () use ($client, $data): array {
+        return $this->respond(function (): array {
             $apply = (bool) $this->option('apply');
             $actor = $apply ? $this->actor() : null;
             $path = (string) $this->argument('path');
-            [$plan, $payload, $installed] = $this->checked($client, $path);
-            if ($plan === null || !$apply || $actor === null) {
-                return $payload;
+            $solutions = $this->solutions();
+            if (!$apply || $actor === null) {
+                return $this->solutionWords()->withText($solutions->check($path));
             }
-            $solution = $plan->solution;
-            $key = trim((string) $this->option('idempotency-key'));
-            if ($key === '') {
-                $key = 'solution:' . $solution->id . ':' . $solution->version . ':' . bin2hex(random_bytes(8));
-            } elseif (preg_match('/\A[A-Za-z0-9][A-Za-z0-9:._-]{2,127}\z/D', $key) !== 1) {
-                throw new RuntimeException('update_idempotency_key_invalid');
-            }
-            $request = $client->solutionRequest($solution, $actor, $key);
-
-            // The packages the site lacks: the signed list again, the archives downloaded before the cycle.
-            $packages = null;
-            $source = null;
-            if ($plan->install !== []) {
-                $source = $client->packageSource();
-                try {
-                    [$listBytes, $signatureBytes, $from] = $source->list();
-                    $archives = [];
-                    $selection = [];
-                    foreach ($plan->install as $release) {
-                        $archives[$release->package] = $source->download($release, $from);
-                        $selection[$release->package] = $release->version;
-                    }
-                } catch (Throwable $exception) {
-                    return ['status' => 'failed', 'reason' => self::reason($exception), 'failed_step' => 'download'] + $payload;
-                }
-                $packages = $client->packageCandidate(new PackageBatch($listBytes, $signatureBytes, $selection, $archives));
-            }
-
-            // The cycle installs from a kept copy of the checked files, never from the folder given.
-            [, , $directory] = SolutionVerifier::files($path);
-            $kept = SolutionFolder::keep($solution, $directory, $client->siteRoot(), $request->cycleId());
-            $candidate = new SolutionCandidate(new SolutionVerifier($client->verifier()), $kept, $solution->sha256, $packages,
-                $client->solutionContent(), $actor, $plan->declared);
-            $preflight = $client->preflight();
-            $cycle = $client->cycle($actor, $preflight)->applyCandidate($request, $candidate, $client->channel());
-            if ($cycle->state === UpdateCycleState::Completed) {
-                foreach ($plan->install as $release) {
-                    if (!isset($installed->versions[$release->package])) {
-                        $data->addonInstalled($release->package);
-                    }
-                }
-                try {
-                    $source?->forget();
-                } catch (Throwable) {
-                    // A leftover download folder is cleaned on the next run; the solution itself is installed.
-                }
-            }
-
-            return ['status' => $cycle->state->value, 'idempotency_key' => $key, 'notes' => $preflight->notes()] + self::cycle($cycle) + $payload;
+            return $this->solutionWords()->withText($solutions->install($path, $actor, trim((string) $this->option('idempotency-key'))));
         }, function (array $payload): array {
             $status = (string) $payload['status'];
             if (!isset($payload['cycle_id'])) {

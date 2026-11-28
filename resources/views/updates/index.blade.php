@@ -110,7 +110,7 @@
             @else
                 <ul class="m-0" data-updates-journal>
                     @foreach ($view['cycles'] as $cycle)
-                        <li class="m-bottom-1 text-break-word" data-updates-cycle="{{ $cycle['state'] }}" @isset($cycle['solution']) data-updates-solution="{{ $cycle['solution'] }}" @endisset>
+                        <li class="m-bottom-1 text-break-word" id="update-cycle-{{ $cycle['cycle_id'] }}" data-updates-cycle="{{ $cycle['state'] }}" @isset($cycle['solution']) data-updates-solution="{{ $cycle['solution'] }}" @endisset>
                             @isset($cycle['solution'])
                                 {{-- A solution (§14 stage 4): «Решение <id> <version> установлено». --}}
                                 <strong>{{ __('larena-update-client::updates.journal.solution', ['solution' => $cycle['solution'], 'version' => $cycle['solution_version'] ?? '?']) }}</strong>

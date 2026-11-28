@@ -79,6 +79,8 @@ final class FakeArtisanRunner implements ArtisanRunner
         $this->calls[] = ['release' => $releaseDirectory, 'arguments' => $arguments];
         try {
             return ($this->handler)($releaseDirectory, $arguments);
+        } catch (\Larena\UpdateClient\Laravel\ArtisanCommandFailed $failed) {
+            throw $failed;
         } catch (RuntimeException $exception) {
             throw new RuntimeException($exception->getMessage() === '' ? $failureReason : $exception->getMessage());
         }

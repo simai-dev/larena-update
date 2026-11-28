@@ -18,7 +18,8 @@ use RuntimeException;
  *   `solution_sitepack_failed`). The strict restore: a site in use is refused by storage itself.
  * - settings: `larena:solution:settings <kept solution folder> --key=… --actor=<actor> --json` of larena/update in the
  *   new release, which verifies the signed solution again and writes the named keys through larena/setting's
- *   `ScopedSettings` (`solution_settings_failed` or the code it answers).
+ *   `ScopedSettings` (the code it answers — also when it exits non-zero, {@see ArtisanCommandFailed} — else
+ *   `solution_settings_failed`).
  *
  * Only paths, keys and the actor go on a command line; values stay in the signed file.
  */
@@ -53,7 +54,12 @@ final readonly class ArtisanSolutionContent implements SolutionContent
         foreach ($keys as $key) {
             $arguments[] = '--key=' . $key;
         }
-        $answer = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--actor=' . $actor, '--json'], 'solution_settings_failed', $this->timeoutSeconds));
+        try {
+            $answer = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--actor=' . $actor, '--json'], 'solution_settings_failed', $this->timeoutSeconds));
+        } catch (ArtisanCommandFailed $failed) {
+            // The command ends non-zero when it writes nothing: its own reason (solution_setting_refused, …) is the answer.
+            throw new RuntimeException($failed->answered ?? $failed->getMessage());
+        }
         if (($answer['status'] ?? null) !== 'written') {
             $reason = is_string($answer['reason'] ?? null) && preg_match('/\A[a-z][a-z0-9_.-]{0,99}\z/D', $answer['reason']) === 1 ? $answer['reason'] : 'solution_settings_failed';
             throw new RuntimeException($reason);

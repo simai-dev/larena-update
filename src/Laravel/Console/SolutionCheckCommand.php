@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Larena\UpdateClient\Laravel\Console;
 
-use Larena\UpdateClient\Laravel\SiteUpdateClient;
-
 /**
  * `larena:solution:check <file|dir>` (§14 stage 4, S1–S2): checks a signed solution against this site and prints what
  * installing it would do, or why it cannot go — every refusal in plain words, the missing rights in one, each with
@@ -20,10 +18,10 @@ final class SolutionCheckCommand extends SolutionCommand
 
     protected $description = 'Check a signed solution against this site before anything is installed: signature, version, settings, rights, a clean site, packages.';
 
-    public function handle(SiteUpdateClient $client): int
+    public function handle(): int
     {
         return $this->respond(
-            fn (): array => $this->checked($client, (string) $this->argument('path'))[1],
+            fn (): array => $this->solutionWords()->withText($this->solutions()->check((string) $this->argument('path'))),
             fn (array $payload): array => $this->planLines($payload),
             ['planned'],
         );

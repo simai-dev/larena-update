@@ -136,10 +136,22 @@ final class UpdateClientServiceProvider extends ServiceProvider
             => new \Larena\UpdateClient\Laravel\Admin\UpdatesAdminController(
                 $app->make(\Larena\UpdateClient\Laravel\Admin\SiteUpdates::class), $app->make(\Illuminate\Contracts\View\Factory::class),
                 $app->make('translator'), self::allows($app)));
+        // «Решения» (§14 stage 4): the admin's check, and install / rollback through the queue, over larena:solution:*'s code.
+        $this->app->bind(\Larena\UpdateClient\Laravel\SolutionInstall::class, static fn (Application $app): \Larena\UpdateClient\Laravel\SolutionInstall
+            => \Larena\UpdateClient\Laravel\SolutionInstall::fromContainer($app));
+        $this->app->bind(\Larena\UpdateClient\Laravel\Admin\SolutionAdminService::class, static fn (Application $app): \Larena\UpdateClient\Laravel\Admin\SolutionAdminService
+            => new \Larena\UpdateClient\Laravel\Admin\SolutionAdminService(
+                static fn (): \Larena\UpdateClient\Solutions\SolutionOperations => $app->make(\Larena\UpdateClient\Laravel\SolutionInstall::class),
+                static fn (): string => $app->make(SiteUpdateClient::class)->siteRoot(),
+                $app->storagePath('app/larena/update/solution-jobs.json'),
+                self::solutionDispatcher($app),
+                new \Larena\UpdateClient\Laravel\SolutionWords($app->bound('translator') ? $app->make('translator') : null),
+            ));
         if (class_exists(\Larena\Queue\Runtime\JobTypeRegistry::class)) {
             $this->app->afterResolving(\Larena\Queue\Runtime\JobTypeRegistry::class, static function (\Larena\Queue\Runtime\JobTypeRegistry $registry, Application $app): void {
                 self::registerScanJob($registry, $app);
                 self::registerInstallJob($registry, $app);
+                self::registerSolutionJobs($registry, $app);
             });
         }
         if (class_exists(\Larena\Scheduler\Runtime\ScheduledOperationRegistry::class)) {
@@ -188,6 +200,55 @@ final class UpdateClientServiceProvider extends ServiceProvider
             3600, 1, 60, 3600, \Larena\Queue\Enums\QueuePriority::Maintenance, 'consumer_owned_required', 'larena.update.release.install.payload',
             [\Larena\Queue\Enums\RuntimeProfile::LaravelWorker, \Larena\Queue\Enums\RuntimeProfile::LarenaDispatcher, \Larena\Queue\Enums\RuntimeProfile::ArtisanTick],
         );
+    }
+
+    /**
+     * «Установить» and «Откатить» of the admin's «Решения»: as the release install job — one attempt, an hour at most (a
+     * site copy, a restore), run by a worker or the dispatcher, never by the web request.
+     */
+    private static function registerSolutionJobs(\Larena\Queue\Runtime\JobTypeRegistry $registry, Application $app): void
+    {
+        foreach (self::solutionJobDescriptors() as $descriptor) {
+            if ($registry->has($descriptor->jobType())) {
+                continue;
+            }
+            $registry->register($descriptor, new \Larena\UpdateClient\Laravel\Admin\SolutionJobHandler(
+                static fn (): \Larena\UpdateClient\Laravel\Admin\SolutionAdminService => $app->make(\Larena\UpdateClient\Laravel\Admin\SolutionAdminService::class),
+                $descriptor->jobType(),
+            ));
+        }
+    }
+
+    /** @return list<\Larena\Queue\Runtime\ImmutableJobDescriptor> the install and the rollback job of «Решения» */
+    public static function solutionJobDescriptors(): array
+    {
+        $descriptors = [];
+        foreach ([\Larena\UpdateClient\Laravel\Admin\SolutionAdminService::INSTALL_JOB, \Larena\UpdateClient\Laravel\Admin\SolutionAdminService::ROLLBACK_JOB] as $type) {
+            $descriptors[] = new \Larena\Queue\Runtime\ImmutableJobDescriptor(
+                $type, $type, $type . '.handler',
+                3600, 1, 60, 3600, \Larena\Queue\Enums\QueuePriority::Maintenance, 'consumer_owned_required', 'larena.' . $type . '.payload',
+                [\Larena\Queue\Enums\RuntimeProfile::LaravelWorker, \Larena\Queue\Enums\RuntimeProfile::LarenaDispatcher, \Larena\Queue\Enums\RuntimeProfile::ArtisanTick],
+            );
+        }
+
+        return $descriptors;
+    }
+
+    /**
+     * Hands «Установить» / «Откатить» of «Решения» to the Larena queue; null when the site has no queue with those jobs.
+     *
+     * @return (\Closure(string, array<string,string>, string): string)|null
+     */
+    private static function solutionDispatcher(Application $app): ?\Closure
+    {
+        if (!class_exists(\Larena\Queue\Runtime\DurableQueueDispatcher::class) || !$app->bound(\Larena\Queue\Runtime\DurableQueueDispatcher::class)
+            || !$app->bound(\Larena\Queue\Runtime\JobTypeRegistry::class)
+            || !$app->make(\Larena\Queue\Runtime\JobTypeRegistry::class)->has(\Larena\UpdateClient\Laravel\Admin\SolutionAdminService::INSTALL_JOB)) {
+            return null;
+        }
+
+        return static fn (string $type, array $payload, string $key): string => $app->make(\Larena\Queue\Runtime\DurableQueueDispatcher::class)
+            ->dispatch(new \Larena\Queue\Data\DispatchRequest($type, $payload, $key, 'update:' . bin2hex(random_bytes(8))))->jobId;
     }
 
     private static function registerScanJob(\Larena\Queue\Runtime\JobTypeRegistry $registry, Application $app): void

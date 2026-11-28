@@ -7,7 +7,8 @@ namespace Larena\UpdateClient\Laravel;
 /**
  * Runs `php <release>/artisan …` of one release folder in its own process, so the code of that release is loaded by
  * its own autoloader and never mixed into the process that drives the update. Returns the standard output; a non-zero
- * exit or a timeout is a RuntimeException with `$failureReason` as its message.
+ * exit or a timeout is a RuntimeException with `$failureReason` as its message; a non-zero exit is an
+ * {@see ArtisanCommandFailed}, which keeps the reason code the command answered with (its `--json` answer).
  */
 interface ArtisanRunner
 {

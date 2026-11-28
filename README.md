@@ -223,6 +223,20 @@ S4, `larena:solution:rollback <id> --apply --actor=<subject_ref>`: the installed
 `ReleaseUpdateCycle::rollback()` with the database (the path of `larena:update:rollback`), then the «сверка»: the
 release before the install runs and the place of the solution's SitePack is empty again (`unchanged`, else `differs`).
 
+The commands and the admin run one code, `Laravel\SolutionInstall` (`Solutions\SolutionOperations`). The «settings»
+step keeps the reason its command answers (`solution_setting_refused`, `solution_setting_missing`, …) also when that
+command exits non-zero: `ProcessArtisanRunner` throws `Laravel\ArtisanCommandFailed` with the code of the command's JSON
+answer, never its output; without one, `solution_settings_failed`.
+
+S5, the admin's «Решения» (larena/admin's `/admin/solutions`) over `Laravel\Admin\SolutionAdminService`: the installed
+solutions; the check of an unpacked folder (the plan, or every refusal in plain words, `Laravel\SolutionWords`); a
+solution that may go staged in `storage/app/larena/update/solutions-staged/<token>/` (the upload is gone after the
+request); «Установить» and «Откатить» only through the queue — the jobs `update.solution.install` and
+`update.solution.rollback` (`Laravel\Admin\SolutionJobHandler`, one attempt, an hour) run exactly the console's install
+(from the staged copy, removed afterwards) or rollback, with an idempotency key; their end (state, reason, the journal's
+cycle) is kept in `storage/app/larena/update/solution-jobs.json` for the page. Without a queue nothing is installed from
+the page.
+
 Words: `integrity.reasons.solution_*` and `solutions.*` in ru and en.
 
 ## Admin: «Лицензия и обновления» → «Обновления»

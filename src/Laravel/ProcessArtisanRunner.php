@@ -12,7 +12,8 @@ use Throwable;
 /**
  * {@see ArtisanRunner} over Symfony Process: `php <release>/artisan <arguments>` with the release folder as the working
  * directory and a timeout. The arguments are passed as a list (no shell). The output never goes into an exception: a
- * failure carries only its reason code.
+ * failure carries only its reason code, and the command's own reason code when it answered one in JSON
+ * ({@see ArtisanCommandFailed}).
  */
 final readonly class ProcessArtisanRunner implements ArtisanRunner
 {
@@ -40,7 +41,7 @@ final readonly class ProcessArtisanRunner implements ArtisanRunner
             throw new RuntimeException($failureReason);
         }
         if (!$process->isSuccessful()) {
-            throw new RuntimeException($failureReason);
+            throw ArtisanCommandFailed::from($failureReason, $process->getOutput());
         }
 
         return $process->getOutput();
