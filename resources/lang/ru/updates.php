@@ -40,6 +40,8 @@ return [
         'heading' => 'Журнал установок',
         'none' => 'Установок ещё не было.',
         'unfinished' => 'Одна установка не закончена. Пока она идёт, новая не начнётся.',
+        'solution' => 'Решение :solution :version',
+        'solution_rollback' => 'Откатить решение: php artisan larena:solution:rollback <id> --apply --actor=<ваш subject_ref>.',
         'step' => 'шаг «:step»',
         'rollback' => 'Вернуть прежнюю версию вручную: php artisan larena:update:rollback.',
         'recover' => 'Если откат не закончился и сайт остался на обслуживании: php artisan larena:update:recover --actor=<ваш subject_ref>.',

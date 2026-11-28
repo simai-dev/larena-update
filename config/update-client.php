@@ -72,6 +72,11 @@ return [
         'backup_wait' => 3600,
     ],
 
+    // Solutions (§14 stage 4): the storage scope a solution's SitePack is imported into (a clean site only).
+    'solutions' => [
+        'scope' => env('LARENA_UPDATE_SOLUTION_SCOPE', 'scope:site.main'),
+    ],
+
     'queue' => [
         // The Laravel database queue table; without it the queue check is skipped and noted.
         'jobs_table' => 'jobs',

@@ -60,10 +60,14 @@ final readonly class ReleaseInstall
             + ['from' => $installed, 'to' => $version];
     }
 
-    /** @return array<string,mixed> one cycle as the commands and the admin journal show it */
+    /** @return array<string,mixed> one cycle as the commands and the admin journal show it (a solution cycle names it) */
     public static function cycle(UpdateCycleSnapshot $cycle, ?string $updatedAt = null): array
     {
+        $solution = \Larena\UpdateClient\Solutions\InstalledSolutions::named($cycle);
+
         return array_filter([
+            'solution' => $solution['id'] ?? null,
+            'solution_version' => $solution['version'] ?? null,
             'cycle_id' => $cycle->cycleId,
             'state' => $cycle->state->value,
             'from' => $cycle->release?->from,

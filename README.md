@@ -47,6 +47,11 @@ health address `GET /_larena/update/health` (answers
 - `larena:solution:check <dir|solution.json> [--json]` — check a signed solution
   against this site and print the plan or every refusal; writes nothing (see
   «Solutions» below);
+- `larena:solution:install <dir|solution.json> [--apply --actor=<subject_ref>]` —
+  the same check, then (with `--apply`) the whole solution in one cycle with
+  automatic rollback;
+- `larena:solution:rollback <id> [--apply --actor=<subject_ref>]` — take an
+  installed solution back to the copy its install took;
 - `larena:update:rollback --actor=<subject_ref>` — back to the previous release
   (database from the copy unless `--keep-database`);
 - `larena:update:recover --actor=<subject_ref> --confirm=<cycle id>` — leave
@@ -181,7 +186,7 @@ which takes the note off. Only an addon a batch added can be removed (`update_re
 
 ## Solutions
 
-§14 stage 4, S1–S2 (matrix 34–35); installing and rolling back come next. A solution is a folder with `solution.json`,
+§14 stage 4, S1–S4 (matrix 34–36). A solution is a folder with `solution.json`,
 `solution.json.sig` (the `release.json.sig` format, signed by a release key only — never a `package-list` key) and its
 SitePack: `{"schema":"larena.solution","schema_version":1,"id","version","product","product_version":"<rule>",
 "packages":[{"name","version":"<rule>","capability":"<id>"|null}],"sitepack":{"ref":"<file>","sha256"}|null,
@@ -198,6 +203,25 @@ decides before anything is written:
   (`solution_site_not_empty`, the structure and its own records named; the untouched starter Home page does not count,
   `Laravel\StorageSolutionSiteContent`, read only); packages from the signed package list in the solution's rule and
   the batch planner's own refusals (`update_batch_*`).
+
+S3, `larena:solution:install … --apply --actor=<subject_ref>` (`Solutions\SolutionCandidate`): the check first (any
+refusal: nothing written), the checked files kept in `storage/app/larena/update/solutions/<cycle id>/`
+(`Solutions\SolutionFolder`; the cycle verifies that copy again and installs only the solution it checked,
+`solution_changed`), then ONE update cycle with `ReleaseUpdateCycle::SOLUTION_STEPS`: the site copy (larena/backup,
+the rollback point), the packages the site lacks as one batch (`PackageBatchCandidate`: a new release folder; a
+solution of installed packages keeps the running release), after the new release's migrations, presets and caches
+«sitepack» (larena/storage's `larena:storage:sitepack:import --plan-only` — the dry run — then `--sync`, into
+`solutions.scope`, `scope:site.main` by default) and «settings» (only the keys the packages declare, by
+`larena:solution:settings` of the new release, which verifies the signed file again and writes through larena/setting's
+`ScopedSettings` at the installation's level; values never travel on a command line), the switch, the health check and
+the journal entry `update.solution.installed` («Решение <id> <version> установлено»; the installation journal names the
+solution). A failed step rolls back by itself (code, database and files from the copy) and the answer names the step.
+
+S4, `larena:solution:rollback <id> --apply --actor=<subject_ref>`: the installed solutions come from the journal
+(`Solutions\InstalledSolutions`: a completed `update.plan.solution` cycle not rolled back); refused without one
+(`solution_not_installed`) or when larena/backup no longer keeps its copy (`solution_backup_missing`); otherwise
+`ReleaseUpdateCycle::rollback()` with the database (the path of `larena:update:rollback`), then the «сверка»: the
+release before the install runs and the place of the solution's SitePack is empty again (`unchanged`, else `differs`).
 
 Words: `integrity.reasons.solution_*` and `solutions.*` in ru and en.
 

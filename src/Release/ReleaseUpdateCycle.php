@@ -41,10 +41,19 @@ use Throwable;
  * any candidate — a batch of package releases (owner variant D, 2026-11-25) runs the same steps, one copy, one
  * switch and the same rollback; its «verify» step checks the whole batch and its «extract» step lays out the one new
  * release folder (the running release with the replaced package folders).
+ *
+ * A solution (§14 stage 4, S3) is a candidate that also brings content ({@see CycleContent}); it runs
+ * {@see SOLUTION_STEPS}: after the caches of the new release, «sitepack» (the storage SitePack, a dry run first, then
+ * the import) and «settings» (only the keys its packages declare), both from the new release's code before `current`
+ * moves. They change the database, so a failure there rolls back like a failed migration: code back, database and
+ * files from the copy, maintenance off — `recoverable_failed` naming the step.
  */
 final readonly class ReleaseUpdateCycle
 {
     public const STEPS = ['preflight', 'verify', 'backup', 'extract', 'maintenance', 'migrate', 'sync_presets', 'clear_caches', 'switch', 'activate', 'health', 'resume', 'cleanup'];
+
+    /** The steps of a candidate with content ({@see CycleContent}): {@see STEPS} with «sitepack» and «settings» before the switch. */
+    public const SOLUTION_STEPS = ['preflight', 'verify', 'backup', 'extract', 'maintenance', 'migrate', 'sync_presets', 'clear_caches', 'sitepack', 'settings', 'switch', 'activate', 'health', 'resume', 'cleanup'];
 
     private string $site;
     private ReleasePointer $pointer;
@@ -79,7 +88,7 @@ final readonly class ReleaseUpdateCycle
 
     public function applyCandidate(UpdateCycleRequest $request, CycleCandidate $candidate, string $channel = 'stable'): UpdateCycleSnapshot
     {
-        if ($request->steps !== self::STEPS) {
+        if ($request->steps !== ($candidate instanceof CycleContent ? self::SOLUTION_STEPS : self::STEPS)) {
             throw new InvalidArgumentException('update_cycle_plan_invalid');
         }
         $existing = $this->store->findByIdempotencyKey($request->idempotencyKey);
@@ -221,7 +230,7 @@ final readonly class ReleaseUpdateCycle
                 throw new RuntimeException('update_rollback_previous_missing');
             }
             $failedUpdate = $cycle->failedStep !== null;
-            $databaseChanged = !$failedUpdate || $cycle->nextStepIndex >= (int) array_search('migrate', self::STEPS, true);
+            $databaseChanged = !$failedUpdate || $cycle->nextStepIndex >= (int) array_search('migrate', $cycle->request->steps, true);
             if (!$restoreDatabase && (($failedUpdate && $databaseChanged) || $release->backwardIncompatibleMigrations)) {
                 throw new RuntimeException('update_rollback_database_restore_required');
             }
@@ -319,7 +328,7 @@ final readonly class ReleaseUpdateCycle
         $maintenance = false;
         $migrationsStarted = false;
         $switch = null;
-        while (($step = self::STEPS[$cycle->nextStepIndex]) !== 'cleanup') {
+        while (($step = $cycle->request->steps[$cycle->nextStepIndex]) !== 'cleanup') {
             try {
                 switch ($step) {
                     case 'extract':
@@ -338,6 +347,14 @@ final readonly class ReleaseUpdateCycle
                         break;
                     case 'clear_caches':
                         $this->migrations->clearCaches($toDirectory);
+                        break;
+                    case 'sitepack':
+                        $migrationsStarted = true;
+                        $candidate instanceof CycleContent ? $candidate->importSitePack($this->site, $toDirectory, $prepared) : throw new RuntimeException('update_cycle_plan_invalid');
+                        break;
+                    case 'settings':
+                        $migrationsStarted = true;
+                        $candidate instanceof CycleContent ? $candidate->applySettings($this->site, $toDirectory, $prepared) : throw new RuntimeException('update_cycle_plan_invalid');
                         break;
                     case 'switch':
                         $switch = $this->pointer->switchTo($to);
@@ -359,15 +376,20 @@ final readonly class ReleaseUpdateCycle
             $cycle = $this->advance($cycle, UpdateCycleState::Running);
         }
 
-        // 5. Cleanup: current and the release it replaced stay. A failure here leaves a healthy update in place.
+        // 5. Cleanup: current and the release it replaced stay. A failure here leaves a healthy update in place. A cycle
+        // that kept its release (a solution of installed packages: content only) removes nothing.
         try {
-            $removed = ReleaseCleanup::prune($this->site, $from);
+            $removed = $to === $from ? [] : ReleaseCleanup::prune($this->site, $from);
             $cleanup = ['removed_releases' => implode(',', $removed)];
         } catch (Throwable $exception) {
             $cleanup = ['cleanup_reason' => $this->reason($exception, 'update_cleanup_failed')];
         }
         $completed = $this->advance($cycle, UpdateCycleState::Completed, facts: $cleanup);
         $this->record('update.cycle.completed', $completed, ['from_release' => $from, 'to_release' => $to] + $prepared->facts);
+        if ($candidate instanceof CycleContent) {
+            // The journal line «Решение <id> <version> установлено».
+            $this->record('update.solution.installed', $completed, $prepared->facts);
+        }
 
         return $completed;
     }
@@ -448,7 +470,7 @@ final readonly class ReleaseUpdateCycle
     /** @param array<string, scalar|null> $facts */
     private function advance(UpdateCycleSnapshot $cycle, UpdateCycleState $state, ?RollbackBoundary $boundary = null, ?ReleaseTransition $release = null, array $facts = []): UpdateCycleSnapshot
     {
-        $step = self::STEPS[$cycle->nextStepIndex];
+        $step = $cycle->request->steps[$cycle->nextStepIndex];
         $next = $this->store->save($cycle->transition(
             $state,
             $cycle->nextStepIndex + 1,
@@ -469,7 +491,7 @@ final readonly class ReleaseUpdateCycle
             reasonCode: $reason, rollbackBoundary: $cycle->rollbackBoundary,
         ), $cycle->revision);
         if ($audit) {
-            $this->record('update.cycle.blocked', $blocked, ['reason_code' => $reason, 'step' => self::STEPS[$cycle->nextStepIndex]] + $facts);
+            $this->record('update.cycle.blocked', $blocked, ['reason_code' => $reason, 'step' => $cycle->request->steps[$cycle->nextStepIndex]] + $facts);
         }
 
         return $blocked;

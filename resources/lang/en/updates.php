@@ -40,6 +40,8 @@ return [
         'heading' => 'Installation journal',
         'none' => 'No installations yet.',
         'unfinished' => 'One installation is not finished. A new one will not start while it runs.',
+        'solution' => 'Solution :solution :version',
+        'solution_rollback' => 'Take a solution back: php artisan larena:solution:rollback <id> --apply --actor=<your subject_ref>.',
         'step' => 'step «:step»',
         'rollback' => 'To go back to the previous version by hand: php artisan larena:update:rollback.',
         'recover' => 'If a rollback did not finish and the site stayed in maintenance: php artisan larena:update:recover --actor=<your subject_ref>.',

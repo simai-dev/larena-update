@@ -110,8 +110,13 @@
             @else
                 <ul class="m-0" data-updates-journal>
                     @foreach ($view['cycles'] as $cycle)
-                        <li class="m-bottom-1 text-break-word" data-updates-cycle="{{ $cycle['state'] }}">
-                            <strong>{{ ($cycle['from'] ?? '?') . ' → ' . ($cycle['to'] ?? '?') }}</strong>
+                        <li class="m-bottom-1 text-break-word" data-updates-cycle="{{ $cycle['state'] }}" @isset($cycle['solution']) data-updates-solution="{{ $cycle['solution'] }}" @endisset>
+                            @isset($cycle['solution'])
+                                {{-- A solution (§14 stage 4): «Решение <id> <version> установлено». --}}
+                                <strong>{{ __('larena-update-client::updates.journal.solution', ['solution' => $cycle['solution'], 'version' => $cycle['solution_version'] ?? '?']) }}</strong>
+                            @else
+                                <strong>{{ ($cycle['from'] ?? '?') . ' → ' . ($cycle['to'] ?? '?') }}</strong>
+                            @endisset
                             — {{ $state($cycle['state']) }}
                             @if (isset($cycle['failed_step']))
                                 · {{ __('larena-update-client::updates.journal.step', ['step' => $cycle['failed_step']]) }}: {{ $reason($cycle['reason'] ?? null) }}
@@ -125,6 +130,9 @@
             @endif
             <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.rollback') }}</p>
             <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.recover') }}</p>
+            @if (collect($view['cycles'])->contains(fn (array $cycle): bool => isset($cycle['solution'])))
+                <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.solution_rollback') }}</p>
+            @endif
         </section>
     </div>
 @endsection

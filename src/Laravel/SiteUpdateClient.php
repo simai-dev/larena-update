@@ -509,6 +509,58 @@ final readonly class SiteUpdateClient
         );
     }
 
+    /**
+     * The cycle request for a checked solution (§14 stage 4, S3): plan `update.plan.solution`, its correlation naming
+     * the solution ({@see \Larena\UpdateClient\Solutions\InstalledSolutions::reference()}), the solution steps.
+     */
+    public function solutionRequest(\Larena\UpdateClient\Solutions\VerifiedSolution $solution, string $actorRef, string $idempotencyKey): UpdateCycleRequest
+    {
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '_', $solution->id), '_');
+        $manifestKey = 'solutions.solution_' . ($slug === '' ? 'unnamed' : $slug);
+        $signatureRef = 'solution.json.sig:' . $solution->keyId;
+        $checksum = 'sha256:' . $solution->sha256;
+        $host = parse_url($this->siteUrl(), PHP_URL_HOST);
+
+        return new UpdateCycleRequest(
+            $actorRef,
+            \Larena\UpdateClient\Solutions\InstalledSolutions::reference($solution),
+            $idempotencyKey,
+            \Larena\UpdateClient\Solutions\InstalledSolutions::PLAN,
+            new UpdateManifest($manifestKey, $this->channel(), array_map(static fn (array $package): string => $package['name'], $solution->packages), $signatureRef, true),
+            new EntitlementSnapshot('update.open_channel', is_string($host) && $host !== '' ? $host : 'site', ['update.install'], true, true, true,
+                signingKeyId: $solution->keyId, signatureValue: $checksum),
+            new StaticCapability('update.install', 'larena/update'),
+            new ArtifactVerificationResult('solution', $checksum, $signatureRef, $manifestKey, ArtifactVerificationStatus::Verified, true, true),
+            new ArrayLogicalFile(
+                'logical:update:solution:' . ($slug === '' ? 'unnamed' : $slug), 'solution-' . ($slug === '' ? 'unnamed' : $slug),
+                new ArrayStorageBlobReference($checksum, 'update.downloads', 1, 'application/json'),
+                FileVisibility::Internal, FileLifecycleClass::Temporary,
+            ),
+            ReleaseUpdateCycle::SOLUTION_STEPS,
+        );
+    }
+
+    /**
+     * A solution's content through its owners' commands in the new release ({@see ArtisanSolutionContent}): the
+     * SitePack goes into `solutions.scope` of the configuration (`scope:site.main` unless set); each command may take
+     * as long as the site copy (`process.backup_wait`).
+     */
+    public function solutionContent(): ArtisanSolutionContent
+    {
+        $solutions = (array) ($this->config['solutions'] ?? []);
+        $scope = $solutions['scope'] ?? null;
+        $process = (array) ($this->config['process'] ?? []);
+
+        return new ArtisanSolutionContent($this->artisan, is_string($scope) && $scope !== '' ? $scope : 'scope:site.main',
+            self::int($process['backup_wait'] ?? null, 3600));
+    }
+
+    /** Whether a cycle's copy (its rollback point) is still kept by larena/backup. */
+    public function backupExists(string $actorRef, string $backupRef): bool
+    {
+        return (new LarenaBackupSiteCopy($this->artisan, $actorRef))->exists($this->siteRoot(), $backupRef);
+    }
+
     private static function int(mixed $value, int $default): int
     {
         return is_numeric($value) && (int) $value > 0 ? (int) $value : $default;

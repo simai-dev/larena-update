@@ -69,6 +69,28 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
         $this->command($this->currentRelease($siteRoot), ['larena:backup:restore', $jobId, '--confirm=' . $jobId], 'update_restore_failed');
     }
 
+    /**
+     * Whether the copy a cycle keeps as its rollback point is still there: `larena:backup:status <job>` says
+     * `completed`. A copy removed by the backup package's own retention, or a reference of another kind, is not.
+     */
+    public function exists(string $siteRoot, string $backupRef): bool
+    {
+        if (!str_starts_with($backupRef, self::REF_PREFIX)) {
+            return false;
+        }
+        $jobId = substr($backupRef, strlen(self::REF_PREFIX));
+        if (preg_match('/\A[a-f0-9]{32}\z/D', $jobId) !== 1) {
+            return false;
+        }
+        try {
+            $status = $this->command($this->currentRelease($siteRoot), ['larena:backup:status', $jobId], 'update_backup_missing');
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        return ($status['job_status'] ?? null) === 'completed';
+    }
+
     /** Waits for a backup job to end; returns `completed` or the failed terminal status. */
     private function waitFor(string $release, string $jobId, string $reason): string
     {
