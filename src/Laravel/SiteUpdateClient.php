@@ -559,7 +559,7 @@ final readonly class SiteUpdateClient
 
     /**
      * A solution's content through its owners' commands in the new release ({@see ArtisanSolutionContent}): the
-     * SitePack goes into `solutions.scope` of the configuration (`scope:site.main` unless set); each command may take
+     * SitePack goes into `solutions.scope` of the configuration (`site:main` unless set); each command may take
      * as long as the site copy (`process.backup_wait`).
      */
     public function solutionContent(): ArtisanSolutionContent
@@ -568,7 +568,7 @@ final readonly class SiteUpdateClient
         $scope = $solutions['scope'] ?? null;
         $process = (array) ($this->config['process'] ?? []);
 
-        return new ArtisanSolutionContent($this->artisan, is_string($scope) && $scope !== '' ? $scope : 'scope:site.main',
+        return new ArtisanSolutionContent($this->artisan, is_string($scope) && $scope !== '' ? $scope : 'site:main',
             self::int($process['backup_wait'] ?? null, 3600));
     }
 

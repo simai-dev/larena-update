@@ -6,6 +6,7 @@ require_once __DIR__ . '/../Support/UpdateClientFakes.php';
 
 use Larena\UpdateClient\Data\UpdateCycleRequest;
 use Larena\UpdateClient\Enums\UpdateCycleState;
+use Larena\UpdateClient\Laravel\ArtisanCommandFailed;
 use Larena\UpdateClient\Laravel\ArtisanSolutionContent;
 use Larena\UpdateClient\Laravel\LarenaBackupSiteCopy;
 use Larena\UpdateClient\Laravel\ReleaseInstall;
@@ -332,17 +333,23 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
                 return $answers['settings'];
             }
             if (in_array('--plan-only', $arguments, true)) {
-                return $answers['plan'] === 'throw' ? throw new RuntimeException('solution_sitepack_plan_failed') : "Planning…\n" . $answers['plan'];
+                return match ($answers['plan']) {
+                    'throw' => throw new RuntimeException('solution_sitepack_plan_failed'),
+                    'denied' => throw new ArtisanCommandFailed('solution_sitepack_plan_failed', 'storage_sitepack_import_denied'),
+                    default => "Planning…\n" . $answers['plan'],
+                };
             }
 
             return $answers['run'];
         });
         $artisan = new ArtisanSolutionContent($runner);
         $artisan->importSitePack('/site/releases/new', '/site/kept/shop.sitepack.zip', 'user:admin_identity:1');
-        Kit::check($calls[0] === ['larena:storage:sitepack:import', '/site/kept/shop.sitepack.zip', '--scope=scope:site.main', '--actor=user:admin_identity:1', '--publication=keep', '--plan-only']
+        Kit::check($calls[0] === ['larena:storage:sitepack:import', '/site/kept/shop.sitepack.zip', '--scope=site:main', '--actor=user:admin_identity:1', '--publication=keep', '--plan-only']
             && end($calls[1]) === '--sync' && count($calls) === 2, 'the dry run first, then the import');
         $answers['plan'] = 'throw';
         Kit::check(Kit::reason(static fn () => $artisan->importSitePack('/r', '/a.zip', 'user:admin_identity:1')) === 'solution_sitepack_plan_failed' && count($calls) === 3, 'a plan with errors imports nothing');
+        $answers['plan'] = 'denied';
+        Kit::check(Kit::reason(static fn () => $artisan->importSitePack('/r', '/a.zip', 'user:admin_identity:1')) === 'storage_sitepack_import_denied', 'storage\'s own refusal is the reason shown, not a generic plan failure');
         $answers['plan'] = '{"plan_digest":"abc"}';
         $answers['run'] = '{"state":"failed"}';
         Kit::check(Kit::reason(static fn () => $artisan->importSitePack('/r', '/a.zip', 'user:admin_identity:1')) === 'solution_sitepack_failed', 'an import that did not end is a failure');

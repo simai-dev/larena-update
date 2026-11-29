@@ -74,7 +74,7 @@ return [
 
     // Solutions (§14 stage 4): the storage scope a solution's SitePack is imported into (a clean site only).
     'solutions' => [
-        'scope' => env('LARENA_UPDATE_SOLUTION_SCOPE', 'scope:site.main'),
+        'scope' => env('LARENA_UPDATE_SOLUTION_SCOPE', 'site:main'),
     ],
 
     'queue' => [

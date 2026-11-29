@@ -27,10 +27,11 @@ final readonly class ArtisanSolutionContent implements SolutionContent
 {
     public function __construct(
         private ArtisanRunner $artisan,
-        private string $scope = 'scope:site.main',
+        private string $scope = 'site:main',
         private ?int $timeoutSeconds = null,
     ) {
-        if (preg_match('/\Ascope:[a-z0-9][a-z0-9._:-]{0,190}\z/D', $this->scope) !== 1) {
+        // A storage scope ref as larena/storage takes it: `site:main` (the site's own scope) or a `scope:…` ref.
+        if (preg_match('/\A(scope|site):[a-z0-9][a-z0-9._:-]{0,190}\z/D', $this->scope) !== 1) {
             throw new RuntimeException('solution_scope_invalid');
         }
     }
@@ -38,11 +39,20 @@ final readonly class ArtisanSolutionContent implements SolutionContent
     public function importSitePack(string $releaseDirectory, string $archivePath, string $actor): void
     {
         $arguments = ['larena:storage:sitepack:import', $archivePath, '--scope=' . $this->scope, '--actor=' . $actor, '--publication=keep'];
-        $plan = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--plan-only'], 'solution_sitepack_plan_failed', $this->timeoutSeconds));
+        // A command that ends non-zero with its own reason (storage_sitepack_import_denied, …): that reason is the answer.
+        try {
+            $plan = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--plan-only'], 'solution_sitepack_plan_failed', $this->timeoutSeconds));
+        } catch (ArtisanCommandFailed $failed) {
+            throw new RuntimeException($failed->answered ?? $failed->getMessage());
+        }
         if (!is_string($plan['plan_digest'] ?? null)) {
             throw new RuntimeException('solution_sitepack_plan_failed');
         }
-        $run = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--sync'], 'solution_sitepack_failed', $this->timeoutSeconds));
+        try {
+            $run = self::json($this->artisan->run($releaseDirectory, [...$arguments, '--sync'], 'solution_sitepack_failed', $this->timeoutSeconds));
+        } catch (ArtisanCommandFailed $failed) {
+            throw new RuntimeException($failed->answered ?? $failed->getMessage());
+        }
         if (($run['state'] ?? null) !== 'done') {
             throw new RuntimeException('solution_sitepack_failed');
         }
