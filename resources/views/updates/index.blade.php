@@ -15,8 +15,8 @@
         {{-- The running version is revoked (matrix 5): danger, with the way out — install the offered version or check again. --}}
         @if ($view['revoked'])
             <section class="larena-panel larena-panel-padded" aria-labelledby="updates-revoked-heading" data-updates-part="revoked" data-updates-revoked="{{ $view['revoked']['version'] }}">
-                <h2 id="updates-revoked-heading" class="larena-visually-hidden">{{ __('larena-update-client::updates.revoked.heading') }}</h2>
-                {!! $C::alert(trim(__('larena-update-client::updates.revoked.text', ['version' => $view['revoked']['version']]) . ' ' . ($view['revoked']['fixed_in'] ? __('larena-update-client::updates.revoked.fixed_in', ['version' => $view['revoked']['fixed_in']]) : '')), 'danger', __('larena-update-client::updates.revoked.heading')) !!}
+                <h2 id="updates-revoked-heading" class="larena-visually-hidden">{{ __('larena-update-client::updates.revoked.heading', ['version' => $view['revoked']['version']]) }}</h2>
+                {!! $C::alert(trim(__('larena-update-client::updates.revoked.text', ['version' => $view['revoked']['version']]) . ' ' . ($view['revoked']['fixed_in'] ? __('larena-update-client::updates.revoked.fixed_in', ['version' => $view['revoked']['fixed_in']]) : '')), 'danger', __('larena-update-client::updates.revoked.heading', ['version' => $view['revoked']['version']])) !!}
                 @if ($canAct)
                     <div class="larena-page-actions m-top-1">
                         @if (($check['status'] ?? null) === 'available' && ! $view['queued'] && ! $view['unfinished'])

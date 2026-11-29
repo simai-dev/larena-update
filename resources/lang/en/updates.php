@@ -31,7 +31,7 @@ return [
         'no_queue' => 'The site has no job queue: install from the console with php artisan larena:update:apply :version --actor=<your subject_ref>.',
     ],
     'revoked' => [
-        'heading' => 'This version is revoked — update urgently',
+        'heading' => 'Version :version is revoked — update urgently',
         'text' => 'The update server revoked version :version, which this site runs now. Install a newer version.',
         'fixed_in' => 'Fixed in :version.',
         'action' => 'Update',

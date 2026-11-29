@@ -16,7 +16,7 @@ use Larena\UpdateClient\Laravel\SiteUpdateClient;
 use Throwable;
 
 /**
- * «Обновления» in the admin's alert bar (matrix 5): danger `update-client:updates:revoked` — «Эта версия отозвана —
+ * «Обновления» in the admin's alert bar (matrix 5): danger `update-client:updates:revoked` — «Версия X отозвана —
  * обновите срочно» (and «Исправлено в X» when the server named it), with «Обновить» to the page. Read from what the
  * last check kept ({@see \Larena\UpdateClient\Source\RevokedReleaseState}); nothing is asked of the network here. Only
  * a person who may see the page (`update.integrity.read`) sees it; a site outside the release layout has none.
@@ -45,7 +45,8 @@ final readonly class UpdatesAdminAlertSource implements AdminAlertSource
         }
         try {
             $client = ($this->client)();
-            $revoked = $client->revokedState()->current($client->installedVersion());
+            $installed = $client->installedVersion();
+            $revoked = $client->revokedState()->current($installed);
         } catch (Throwable) {
             return [];
         }
@@ -54,7 +55,7 @@ final readonly class UpdatesAdminAlertSource implements AdminAlertSource
         }
         $text = fn (string $key, array $replace = []): string => (string) $this->translator->get('larena-update-client::updates.' . $key, $replace);
         $route = $this->route ?? static fn (string $name, array $parameters = []): string => route($name, $parameters, false);
-        $line = $text('revoked.heading') . '.';
+        $line = $text('revoked.heading', ['version' => $installed]) . '.';
         if ($revoked['fixed_in'] !== null) {
             $line .= ' ' . $text('revoked.fixed_in', ['version' => $revoked['fixed_in']]);
         }

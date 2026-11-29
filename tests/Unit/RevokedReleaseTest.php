@@ -107,7 +107,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         }, $routes);
         $alerts = $bar->alerts(Request::create('/admin'));
         Kit::check(count($alerts) === 1 && $alerts[0]->id === UpdatesAdminAlertSource::REVOKED && $alerts[0]->level->value === 'danger' && !$alerts[0]->hideable(), 'The bar shows a danger that cannot be hidden.');
-        Kit::check(str_contains($alerts[0]->text, 'Эта версия отозвана — обновите срочно') && str_contains($alerts[0]->text, 'Исправлено в 1.3.0') && $alerts[0]->action?->href === '/admin/updates', 'It says what and where to update: ' . $alerts[0]->text);
+        Kit::check(str_contains($alerts[0]->text, 'Версия 1.2.0 отозвана — обновите срочно') && str_contains($alerts[0]->text, 'Исправлено в 1.3.0') && $alerts[0]->action?->href === '/admin/updates', 'It says what and where to update: ' . $alerts[0]->text);
         $allowed = false;
         Kit::check($bar->alerts(Request::create('/admin')) === [], 'Only a person who may see the page sees it.');
         $allowed = true;
