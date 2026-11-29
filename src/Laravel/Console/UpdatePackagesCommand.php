@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larena\UpdateClient\Laravel\Console;
 
 use DateTimeImmutable;
+use Illuminate\Contracts\Translation\Translator;
 use Larena\Licensing\Site\SiteDataAccess;
 use Larena\UpdateClient\Enums\UpdateCycleState;
 use Larena\UpdateClient\Laravel\SiteUpdateClient;
@@ -20,7 +21,11 @@ use Throwable;
 /**
  * Package updates as one batch (owner variant D, 2026-11-25). Without `--apply` it only shows the batch the signed
  * package list offers this site: the packages that would change (the highest compatible release the licence covers,
- * {@see PackageBatchPlanner}), the closed packages the licence does not cover any more (`held`), the newer releases
+ * {@see PackageBatchPlanner}), the closed packages whose newer releases the licence does not cover (`held`, one line
+ * each with why: `update_batch_licence_needed` or `update_batch_updates_ended` with the date, also for a package the
+ * site's capabilities name but does not have yet, matrix 18; from the first held release: «0.1.1 и новее»), the
+ * packages the site's capabilities name and the licence covers but the site does not have (`available`, with
+ * `--only=<package>`: installed only when asked by name), the newer releases
  * skipped because they do not fit the site (`skipped`, one line each with the unmet rule), and why a batch cannot go. With `--apply` it downloads the archives and installs the batch in one update cycle
  * (copy, new release folder, switch, health check, automatic rollback). `larena:update:status` and
  * `larena:update:rollback` see the batch as one cycle. An addon installed again after `larena:update:remove` (same or
@@ -59,6 +64,8 @@ final class UpdatePackagesCommand extends UpdateCommand
             $installed = InstalledPackages::read($client->siteRoot() . '/releases/' . ReleaseDirectory::id($release), $installedVersion);
             $plan = (new PackageBatchPlanner($client->packageLicence()))->plan($list, $installed, $only);
             $payload = self::plan($plan, $installed) + ['installed' => $installedVersion, 'release' => $release, 'source' => $from];
+            $payload['held'] = array_map(fn (array $held): array => $held + ['text' => self::heldText($held, $this->translator())], $payload['held']);
+            $payload['available'] = array_map(fn (array $new): array => $new + ['text' => self::availableText($new, $this->translator())], $payload['available']);
             if ($plan->refused()) {
                 return ['status' => 'refused', 'reason' => $plan->refusals[0]['reason']] + $payload;
             }
@@ -127,7 +134,10 @@ final class UpdatePackagesCommand extends UpdateCommand
                 $lines[] = '  ' . $package['package'] . ' ' . $package['from'] . ' → ' . $package['to'] . ' (' . $package['released_at'] . ($package['paid'] ? ', paid' : '') . ')';
             }
             foreach ((array) ($payload['held'] ?? []) as $held) {
-                $lines[] = '  held: ' . $held['package'] . ' ' . $held['version'] . ' — ' . $held['requirement'] . (($text = $this->explain($held['reason'])) !== null ? ' ' . $text : '');
+                $lines[] = '  held: ' . ($held['text'] ?? self::heldText($held, $this->translator()));
+            }
+            foreach ((array) ($payload['available'] ?? []) as $new) {
+                $lines[] = '  ' . ($new['text'] ?? self::availableText($new, $this->translator()));
             }
             foreach ((array) ($payload['skipped'] ?? []) as $skipped) {
                 $lines[] = '  skipped: ' . $skipped['package'] . ' ' . $this->newerIncompatible($skipped['version'], $skipped['requirement']);
@@ -167,8 +177,74 @@ final class UpdatePackagesCommand extends UpdateCommand
             'packages' => $packages,
             'held' => $plan->held,
             'skipped' => $plan->skipped,
+            'available' => $plan->available,
             'refusals' => $plan->refusals,
         ];
+    }
+
+    /**
+     * Why a closed package release is held, in the site's language (matrix 18): «larena/chat 0.1.2: нужна основная
+     * лицензия с обновлениями», «larena/chat 0.1.1 вышла после окончания обновлений 28.11.2026 — продлите».
+     *
+     * @param array<string,mixed> $held
+     */
+    public static function heldText(array $held, ?Translator $translator): string
+    {
+        $package = (string) $held['package'];
+        $version = (string) $held['version'];
+        $from = (string) ($held['from'] ?? $version);
+        $newer = $from !== $version;
+        $until = is_string($held['updates_until'] ?? null) ? $held['updates_until'] : null;
+        $ended = ($held['reason'] ?? null) === 'update_batch_updates_ended';
+        $named = $package . ' ' . $from . ($newer ? ' and newer' : '');
+        $fallback = $ended
+            ? $named . ' came out after updates ended on ' . ($until ?? '?') . ' — renew them'
+            : $named . ': a main licence with updates is needed';
+        if ($translator === null) {
+            return $fallback;
+        }
+        $key = 'larena-update-client::integrity.held.' . ($ended ? 'update_batch_updates_ended' : 'update_batch_licence_needed') . ($newer ? '_newer' : '');
+        try {
+            $date = $until === null ? '?' : (str_starts_with((string) $translator->getLocale(), 'ru') ? implode('.', array_reverse(explode('-', $until))) : $until);
+            $text = $translator->get($key, ['package' => $package, 'version' => $from, 'until' => $date]);
+        } catch (Throwable) {
+            return $fallback;
+        }
+
+        return is_string($text) && $text !== $key && $text !== '' ? $text : $fallback;
+    }
+
+    /**
+     * «доступно новое: larena/chat 0.1.0 (поставить: --only=larena/chat)» in the site's language (matrix 18).
+     *
+     * @param array{package:string, version:string, how:string} $available
+     */
+    public static function availableText(array $available, ?Translator $translator): string
+    {
+        $replace = ['package' => $available['package'], 'version' => $available['version'], 'how' => $available['how']];
+        $fallback = 'new: ' . $replace['package'] . ' ' . $replace['version'] . ' (install with ' . $replace['how'] . ')';
+        if ($translator === null) {
+            return $fallback;
+        }
+        $key = 'larena-update-client::integrity.available';
+        try {
+            $text = $translator->get($key, $replace);
+        } catch (Throwable) {
+            return $fallback;
+        }
+
+        return is_string($text) && $text !== $key && $text !== '' ? $text : $fallback;
+    }
+
+    private function translator(): ?Translator
+    {
+        try {
+            $translator = isset($this->laravel) && $this->laravel->bound('translator') ? $this->laravel->make('translator') : null;
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $translator instanceof Translator ? $translator : null;
     }
 
     /** «0.1.2 вышла, но не подходит: нужна larena/storage >=99 (would be 1.7.5)» in the site's language. */

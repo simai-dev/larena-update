@@ -244,7 +244,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $plan = (new PackageBatchPlanner($licence))->plan($listed, $installed);
         Kit::check(!$plan->refused() && $plan->selection() === ['larena/storage' => '1.3.0', 'larena/telephony' => '1.1.0'], 'the plan takes storage and the covered telephony release');
         Kit::check(count($plan->held) === 1 && $plan->held[0]['package'] === 'larena/telephony' && $plan->held[0]['version'] === '1.2.0'
-            && $plan->held[0]['reason'] === 'update_batch_licence_ended' && str_starts_with($plan->held[0]['requirement'], 'updates_period_ended'), 'the paid release past updates_until is held');
+            && $plan->held[0]['reason'] === 'update_batch_updates_ended' && str_starts_with($plan->held[0]['requirement'], 'updates_period_ended'), 'the paid release past updates_until is held');
         Kit::check((new PackageBatchPlanner($licence))->plan($listed, $installed, ['larena/legacy'])->refusals === [], 'a dev-main package with no release in the list is left alone');
         $legacyList = (new PackageListVerifier($verifier))->verify(...[...$list([$package('larena/legacy', '1.0.0')]), 'stable', $now]);
         Kit::check((new PackageBatchPlanner($licence))->plan($legacyList, $installed)->refusals[0]['requirement'] === 'installed version dev-main is not a release number', 'a dev-main package is never guessed');

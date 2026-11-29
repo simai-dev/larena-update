@@ -10,6 +10,16 @@ return [
     'archive_none' => 'архива нет',
     // A newer package release skipped because it does not fit (larena:update:packages, matrix row 19).
     'newer_incompatible' => ':version вышла, но не подходит: нужна :requirement',
+    // Выпуск закрытого пакета, который лицензия не покрывает (larena:update:packages, матрица 18): одна строка на пакет.
+    'held' => [
+        'update_batch_licence_needed' => ':package :version: нужна основная лицензия с обновлениями',
+        'update_batch_updates_ended' => ':package :version вышла после окончания обновлений :until — продлите',
+        // Несколько выпусков: с первого отложенного (:version) и новее.
+        'update_batch_licence_needed_newer' => ':package :version и новее: нужна основная лицензия с обновлениями',
+        'update_batch_updates_ended_newer' => ':package :version и новее — после окончания обновлений :until, продлите',
+    ],
+    // Пакет, который права сайта называют, но которого на сайте нет (матрица 18): ставится только по имени.
+    'available' => 'доступно новое: :package :version (поставить: :how)',
 
     // The page's rights (larena-update-client::integrity.operations.*).
     'operations' => [
@@ -225,6 +235,8 @@ return [
         'update_download_failed' => 'выпуск не удалось скачать.',
         'update_batch_incompatible' => 'пачка пакетов не подходит этому сайту: пакету нужна другая версия ядра или другого пакета. Пачка не установлена, на сайте ничего не изменилось.',
         'update_batch_licence_ended' => 'лицензия сайта даёт обновления этого платного пакета только до даты «обновления до», а этот выпуск новее. Установленная версия продолжает работать.',
+        'update_batch_licence_needed' => 'лицензия сайта не даёт обновлений этого платного пакета: нужна основная лицензия с обновлениями. Установленная версия продолжает работать.',
+        'update_batch_updates_ended' => 'этот выпуск платного пакета вышел после даты «обновления до» лицензии сайта: продлите обновления. Установленная версия продолжает работать.',
         'update_batch_signature_invalid' => 'список пакетов, выпуск пакета или архив не совпадает с подписью: ничего не установлено.',
         'update_batch_list_stale' => 'список пакетов устарел (срок вышел или он старше уже виденного сайтом): запросите его у сервера обновлений ещё раз.',
         'update_batch_list_invalid' => 'список пакетов неверный.',

@@ -32,7 +32,12 @@ namespace Larena\UpdateClient\Packages;
  * covered one, never up again, until nothing moves (it always ends: picks only go down). Releases above the choice
  * that the licence covers but that do not fit are not a refusal: {@see PackageBatchPlan::$skipped} names each one
  * with its unmet rule (`update_batch_newer_incompatible`). The newest release the licence does not cover is
- * {@see PackageBatchPlan::$held} (`update_batch_licence_ended`). Only a package with no compatible covered release is
+ * {@see PackageBatchPlan::$held}: `update_batch_updates_ended` (out after «updates until», with that date) or
+ * `update_batch_licence_needed` (the licence gives no updates for it) — also for a closed package the site's
+ * capabilities name but that is not installed yet (matrix 18), so a list with such releases is never silent; one line
+ * per package, `from` its first held release («0.1.1 и новее»). Such a package's newest covered release that fits is
+ * {@see PackageBatchPlan::$available} (`how`: `--only=<package>`): a package the site does not have is installed only
+ * when asked by name (owner variant), but it is said. Only a package with no compatible covered release is
  * refused (`update_batch_incompatible`, the rule its newest covered release fails, as before); a plan with a refusal
  * is never installed.
  */
@@ -93,15 +98,39 @@ final readonly class PackageBatchPlanner
             }
             $covered = array_values(array_filter($newer, fn (PackageRelease $release): bool => !$release->isPaid() || $this->licence->refusal($name, $release->releasedAt) === null));
             if ($newer !== [] && ($covered[0] ?? null) !== $newer[0]) {
-                $newest = $newer[0];
-                $held[] = [
-                    'package' => $name, 'version' => $newest->version, 'reason' => 'update_batch_licence_ended',
-                    'requirement' => self::licenceRequirement((string) $this->licence->refusal($name, $newest->releasedAt), $newest),
-                ];
+                $held[] = $this->held($name, $newer, (string) $this->licence->refusal($name, $newer[0]->releasedAt));
             }
             if ($covered !== []) {
                 $candidates[$name] = $covered;
             }
+        }
+
+        // A closed package the site's capabilities name but does not have yet (matrix 18): its newest release is only
+        // installed by name (`--only`), yet when the licence does not cover it the site says why, never nothing.
+        // The newest covered release that fits the site is `available` (installed with `--only=<package>`).
+        $available = [];
+        if ($only === []) {
+            foreach ($this->licence->packages() as $name) {
+                if (isset($names[$name]) || isset($installed->versions[$name])) {
+                    continue;
+                }
+                $releases = array_values(array_filter($list->of($name), static fn (PackageRelease $release): bool => $release->isPaid()));
+                if ($releases === []) {
+                    continue;
+                }
+                $covered = array_values(array_filter($releases, fn (PackageRelease $release): bool => $this->licence->refusal($name, $release->releasedAt) === null));
+                if (($covered[0] ?? null) !== $releases[0]) {
+                    $held[] = $this->held($name, $releases, (string) $this->licence->refusal($name, $releases[0]->releasedAt));
+                }
+                $after = self::after($installed, [], [], $name);
+                foreach ($covered as $release) {
+                    if ($this->unmet($release, $installed, $after, []) === []) {
+                        $available[] = ['package' => $name, 'version' => $release->version, 'how' => '--only=' . $name];
+                        break;
+                    }
+                }
+            }
+            usort($held, static fn (array $a, array $b): int => strcmp($a['package'], $b['package']));
         }
 
         // Every package at its newest covered release; one that does not fit moves down, never up, until nothing moves.
@@ -149,7 +178,7 @@ final readonly class PackageBatchPlanner
             }
         }
 
-        return new PackageBatchPlan($list, $chosen, $held, [...$refusals, ...$this->check($chosen, $installed)], $skipped);
+        return new PackageBatchPlan($list, $chosen, $held, [...$refusals, ...$this->check($chosen, $installed)], $skipped, $available);
     }
 
     /**
@@ -290,6 +319,29 @@ final readonly class PackageBatchPlanner
     private static function incompatible(string $package, string $requirement): array
     {
         return ['reason' => 'update_batch_incompatible', 'package' => $package, 'requirement' => $requirement];
+    }
+
+    /**
+     * The releases the licence does not cover, as one line: `update_batch_updates_ended` when they came out after the
+     * package's «updates until» (renew), `update_batch_licence_needed` when the licence gives no updates for it at all
+     * (no main licence with updates, no licensing, a closed licence). `from` is the first held release (the oldest
+     * the licence does not cover), `version` the newest: «0.1.1 и новее» when they differ.
+     *
+     * @param list<PackageRelease> $releases newer releases of the package, newest first
+     * @return array{package:string, version:string, from:string, reason:string, requirement:string, updates_until:?string}
+     */
+    private function held(string $package, array $releases, string $reason): array
+    {
+        $uncovered = array_values(array_filter($releases, fn (PackageRelease $release): bool => $this->licence->refusal($package, $release->releasedAt) !== null));
+        $newest = $uncovered[0] ?? $releases[0];
+        $until = $reason === 'updates_period_ended' ? $this->licence->updatesUntil($package) : null;
+
+        return [
+            'package' => $package, 'version' => $newest->version, 'from' => ($uncovered[count($uncovered) - 1] ?? $newest)->version,
+            'reason' => $reason === 'updates_period_ended' ? 'update_batch_updates_ended' : 'update_batch_licence_needed',
+            'requirement' => self::licenceRequirement($reason, $newest),
+            'updates_until' => $until?->format('Y-m-d'),
+        ];
     }
 
     private static function licenceRequirement(string $reason, PackageRelease $release): string

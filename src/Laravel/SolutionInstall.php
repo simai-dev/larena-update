@@ -72,6 +72,7 @@ final readonly class SolutionInstall implements SolutionOperations
                 $make(\Larena\Licensing\Site\SiteLicensing::class),
                 $make(\Larena\Licensing\Catalog\CapabilityCatalog::class),
                 $make(\Larena\Licensing\Site\SiteAddons::class),
+                self::translator($app),
             ),
             new StorageSolutionSiteContent(static function () use ($app): ConnectionInterface {
                 /** @var DatabaseManager $database */
@@ -81,6 +82,17 @@ final readonly class SolutionInstall implements SolutionOperations
             }),
             $addonInstalled,
         );
+    }
+
+    private static function translator(Container $app): ?\Illuminate\Contracts\Translation\Translator
+    {
+        try {
+            $translator = $app->bound('translator') ? $app->make('translator') : null;
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $translator instanceof \Illuminate\Contracts\Translation\Translator ? $translator : null;
     }
 
     public function siteRoot(): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Larena\UpdateClient\Laravel;
 
+use Illuminate\Contracts\Translation\Translator;
 use Larena\UpdateClient\Solutions\SolutionRights;
 use Throwable;
 
@@ -11,7 +12,9 @@ use Throwable;
  * The rights of a solution's packages from larena/licensing, read only (matrix 35): `SiteLicensing::allows()` for the
  * capability; for a missing one, «Попробовать» from the shipped capability catalog (a paid, trial-eligible function and
  * its trial length, 14 days unless the catalog says otherwise) and «Купить» and the title from the addons «Дополнения»
- * shows (`SiteAddons`: the addon that carries the capability, else the shop of its package or of the site). Without
+ * shows (`SiteAddons`: the addon that carries the capability, else the shop of its package or of the site). When no addon
+ * names it, the title is the catalog's own (`title_key` in the site's language: «Чат», matrix 35), the id only when
+ * neither has words. Without
  * larena/licensing in the site nothing is allowed and nothing is offered: the site cannot tell.
  */
 final readonly class SiteSolutionRights implements SolutionRights
@@ -23,7 +26,12 @@ final readonly class SiteSolutionRights implements SolutionRights
      * @param object|null $catalog   \Larena\Licensing\Catalog\CapabilityCatalog
      * @param object|null $addons    \Larena\Licensing\Site\SiteAddons
      */
-    public function __construct(private ?object $licensing, private ?object $catalog = null, private ?object $addons = null)
+    public function __construct(
+        private ?object $licensing,
+        private ?object $catalog = null,
+        private ?object $addons = null,
+        private ?Translator $translator = null,
+    )
     {
     }
 
@@ -43,6 +51,7 @@ final readonly class SiteSolutionRights implements SolutionRights
     {
         $trial = false;
         $days = null;
+        $entry = null;
         if (class_exists(\Larena\Licensing\Catalog\CapabilityCatalog::class) && $this->catalog instanceof \Larena\Licensing\Catalog\CapabilityCatalog) {
             $entry = $this->catalog->get($capability);
             if ($entry !== null && $entry->trialEligible && !$entry->isFree()) {
@@ -67,6 +76,25 @@ final readonly class SiteSolutionRights implements SolutionRights
             }
         }
 
+        if (($title === null || $title === '') && $entry !== null) {
+            $title = $this->words($entry->titleKey);
+        }
+
         return ['title' => $title, 'trial' => $trial, 'trial_days' => $days, 'shop_url' => $shop];
+    }
+
+    /** The words of a catalog title key in the site's language, or null when the site has none. */
+    private function words(string $key): ?string
+    {
+        if ($this->translator === null) {
+            return null;
+        }
+        try {
+            $text = $this->translator->get($key);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_string($text) && $text !== '' && $text !== $key ? $text : null;
     }
 }

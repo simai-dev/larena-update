@@ -18,6 +18,12 @@ use Larena\UpdateClient\Solutions\SolutionSettings;
 use Larena\UpdateClient\Solutions\SolutionSiteContent;
 use Larena\UpdateClient\Solutions\SolutionVerifier;
 use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Translation\FileLoader;
+use Illuminate\Translation\Translator;
+use Larena\Licensing\Catalog\CapabilityCatalog;
+use Larena\UpdateClient\Laravel\SiteSolutionRights;
+use Larena\UpdateClient\Laravel\SolutionWords;
 
 // A solution (§14 stage 4, S1–S2, matrix 34–35): signed solution.json checked before anything is written — signature
 // by a release key only, product and version range, no secret and only declared settings, every missing right in one
@@ -93,6 +99,15 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         public function refusal(string $package, DateTimeImmutable $releasedAt): ?string
         {
             return null;
+        }
+        public function updatesUntil(string $package): ?DateTimeImmutable
+        {
+            return null;
+        }
+
+        public function packages(): array
+        {
+            return [];
         }
     };
     $check = new SolutionCheck(new SolutionVerifier($verifier), new PackageBatchPlanner($licence), $rights, $content);
@@ -316,4 +331,44 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         Kit::remove($site);
     }
     echo "SolutionCheckTest passed.\n";
+})();
+
+// The solution words with the site's real translator (matrix 35, 36): the rollback hint names the command exactly, and
+// a missing right is named by its title («Чат»), the capability id only when there are no words.
+(static function (): void {
+    $root = dirname(__DIR__, 2);
+    $loader = new FileLoader(new Filesystem(), $root . '/resources/lang');
+    $loader->addNamespace('larena-update-client', $root . '/resources/lang');
+    $licensingLang = $root . '/vendor/larena/licensing/resources/lang';
+    $loader->addNamespace('larena-licensing', $licensingLang);
+    $translator = new Translator($loader, 'ru');
+    $words = new SolutionWords($translator);
+
+    // Matrix 36: «:solution» used to be replaced inside «larena:solution:rollback» too.
+    Kit::check($words->text('rollback_with', ['id' => 'matrix-demo']) === 'Откатить: php artisan larena:solution:rollback matrix-demo --apply --actor=<ваш subject_ref>',
+        'ru rollback hint: ' . $words->text('rollback_with', ['id' => 'matrix-demo']));
+    $translator->setLocale('en');
+    Kit::check($words->text('rollback_with', ['id' => 'matrix-demo']) === 'Take it back with: php artisan larena:solution:rollback matrix-demo --apply --actor=<your subject_ref>',
+        'en rollback hint: ' . $words->text('rollback_with', ['id' => 'matrix-demo']));
+    $command = (string) file_get_contents($root . '/src/Laravel/Console/SolutionRollbackCommand.php');
+    Kit::check(str_contains($command, "'rollback_with', ['id' => \$payload['solution']]"), 'the rollback command gives the hint its id as :id');
+
+    // Matrix 35: no addon names the capability, the catalog's title does; JSON data keeps the id.
+    if (is_dir($licensingLang) && class_exists(CapabilityCatalog::class)) {
+        $catalog = CapabilityCatalog::shipped();
+        $translator->setLocale('ru');
+        $offer = (new SiteSolutionRights(null, $catalog, null, $translator))->offer('larena.capability.chat.base', 'larena/chat');
+        Kit::check($offer['title'] === 'Чат' && $offer['trial'] === true && $offer['trial_days'] === 14, 'ru title from the catalog: ' . json_encode($offer, JSON_UNESCAPED_UNICODE));
+        $refusal = ['reason' => 'solution_rights_missing', 'subject' => 'larena/chat', 'detail' => 'larena.capability.chat.base',
+            'addons' => [['capability' => 'larena.capability.chat.base', 'package' => 'larena/chat'] + $offer]];
+        $text = $words->refusal($refusal);
+        Kit::check(str_contains($text, '«Чат» (larena/chat)') && !str_contains($text, 'larena.capability.chat.base'), 'the refusal names «Чат», not the id: ' . $text);
+        Kit::check($words->withText(['status' => 'refused', 'refusals' => [$refusal]])['refusals'][0]['addons'][0]['capability'] === 'larena.capability.chat.base', 'the data keeps the id');
+        $translator->setLocale('en');
+        Kit::check((new SiteSolutionRights(null, $catalog, null, $translator))->offer('larena.capability.chat.base', 'larena/chat')['title'] === 'Chat', 'en title from the catalog');
+        Kit::check((new SiteSolutionRights(null, $catalog))->offer('larena.capability.chat.base', 'larena/chat')['title'] === null, 'no translator: no title, the id is shown');
+        $bare = $words->refusal(['addons' => [['capability' => 'larena.capability.chat.base', 'package' => 'larena/chat', 'title' => null, 'trial' => false, 'trial_days' => null, 'shop_url' => null]]] + $refusal);
+        Kit::check(str_contains($bare, '«larena.capability.chat.base» (larena/chat)'), 'without a title the id is the fallback');
+    }
+    echo "SolutionCheckTest words passed.\n";
 })();

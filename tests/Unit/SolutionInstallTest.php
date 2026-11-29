@@ -117,6 +117,15 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         {
             return null;
         }
+        public function updatesUntil(string $package): ?DateTimeImmutable
+        {
+            return null;
+        }
+
+        public function packages(): array
+        {
+            return [];
+        }
     };
     $rights = new class () implements SolutionRights {
         public function allows(string $capability): bool

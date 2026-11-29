@@ -43,7 +43,7 @@ final class SolutionRollbackCommand extends SolutionCommand
                 return [
                     $this->text('rollback_plan', ['solution' => $payload['solution'], 'version' => $payload['version'], 'from' => $payload['from'] ?? '?', 'to' => $payload['to'] ?? '?']),
                     $this->text('rollback_loses'),
-                    $this->text('rollback_with', ['solution' => $payload['solution']]),
+                    $this->text('rollback_with', ['id' => $payload['solution']]),
                 ];
             }
             if ($status === UpdateCycleState::RolledBack->value) {

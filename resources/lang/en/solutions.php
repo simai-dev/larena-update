@@ -21,7 +21,8 @@ return [
     'failed_step' => 'Step «:step»: :reason',
     'rollback_plan' => 'Taking the solution :solution :version back returns the site to the copy made before its install: the code (:from → :to), the database and the files.',
     'rollback_loses' => 'Records made after the install will be lost.',
-    'rollback_with' => 'Take it back with: php artisan larena:solution:rollback :solution --apply --actor=<your subject_ref>',
+    // :id, not :solution: Laravel would replace it inside the command name larena:solution:rollback too.
+    'rollback_with' => 'Take it back with: php artisan larena:solution:rollback :id --apply --actor=<your subject_ref>',
     'rollback_refused' => 'The solution :solution cannot be taken back:',
     'rolled_back' => 'The solution :solution :version is taken back: the site is as it was before the install.',
     'rollback_failed' => 'Taking the solution :solution back did not finish:',

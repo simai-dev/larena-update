@@ -10,6 +10,16 @@ return [
     'archive_none' => 'no archive',
     // A newer package release skipped because it does not fit (larena:update:packages, matrix row 19).
     'newer_incompatible' => ':version is out but does not fit: it needs :requirement',
+    // A closed package release the licence does not cover (larena:update:packages, matrix 18): one line per package.
+    'held' => [
+        'update_batch_licence_needed' => ':package :version: a main licence with updates is needed',
+        'update_batch_updates_ended' => ':package :version came out after updates ended on :until — renew them',
+        // Several releases: from the first held one (:version) and newer.
+        'update_batch_licence_needed_newer' => ':package :version and newer: a main licence with updates is needed',
+        'update_batch_updates_ended_newer' => ':package :version and newer came out after updates ended on :until — renew them',
+    ],
+    // A package the site's rights name but the site does not have (matrix 18): installed only by name.
+    'available' => 'new: :package :version (install with :how)',
 
     // The page's rights (larena-update-client::integrity.operations.*).
     'operations' => [
@@ -225,6 +235,8 @@ return [
         'update_download_failed' => 'the release could not be downloaded.',
         'update_batch_incompatible' => 'the package batch does not fit this site: a package needs another version of the core or of another package. The batch was not installed; nothing on the site changed.',
         'update_batch_licence_ended' => 'the licence of this site covers updates of this paid package only up to its «updates until» date: this release is newer. The installed version keeps working.',
+        'update_batch_licence_needed' => 'the licence of this site gives no updates of this paid package: a main licence with updates is needed. The installed version keeps working.',
+        'update_batch_updates_ended' => 'this release of the paid package came out after the «updates until» date of the site\'s licence: renew the updates. The installed version keeps working.',
         'update_batch_signature_invalid' => 'the package list, a package release or an archive does not match its signature: nothing was installed.',
         'update_batch_list_stale' => 'the package list is out of date (expired, or older than one this site already saw): ask the update server again.',
         'update_batch_list_invalid' => 'the package list is not valid.',

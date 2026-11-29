@@ -21,7 +21,8 @@ return [
     'failed_step' => 'Шаг «:step»: :reason',
     'rollback_plan' => 'Откат решения :solution :version вернёт сайт к копии, сделанной перед установкой: код (:from → :to), база и файлы.',
     'rollback_loses' => 'Записи, сделанные после установки, пропадут.',
-    'rollback_with' => 'Откатить: php artisan larena:solution:rollback :solution --apply --actor=<ваш subject_ref>',
+    // :id, не :solution — иначе Laravel заменит его и внутри имени команды larena:solution:rollback.
+    'rollback_with' => 'Откатить: php artisan larena:solution:rollback :id --apply --actor=<ваш subject_ref>',
     'rollback_refused' => 'Решение :solution откатить нельзя:',
     'rolled_back' => 'Решение :solution :version откачено: сайт снова такой, каким был до установки.',
     'rollback_failed' => 'Откат решения :solution не закончился:',

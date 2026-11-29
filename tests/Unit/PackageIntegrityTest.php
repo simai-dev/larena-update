@@ -189,6 +189,15 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         {
             return null;
         }
+        public function updatesUntil(string $package): ?DateTimeImmutable
+        {
+            return null;
+        }
+
+        public function packages(): array
+        {
+            return [];
+        }
     };
     $candidate = static fn (PackageBatch $batch): PackageBatchCandidate => new PackageBatchCandidate($verifier, new ReleaseArchiveExtractor(), $licence, $batch, 'stable', $clock);
     $manifest = new UpdateManifest('packages.list_7', 'stable', ['larena/addon'], 'signature:list', true);
