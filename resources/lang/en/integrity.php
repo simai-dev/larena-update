@@ -20,6 +20,12 @@ return [
     ],
     // A package the site's rights name but the site does not have (matrix 18): installed only by name.
     'available' => 'new: :package :version (install with :how)',
+    // A closed package the site has no right to (matrix 17): an addon to try or buy, not «no licence».
+    'addon' => [
+        'not_licensed' => 'No right to the addon «:title»',
+        'try' => 'Try :days day|Try :days days',
+        'buy' => 'Buy',
+    ],
 
     // The page's rights (larena-update-client::integrity.operations.*).
     'operations' => [
@@ -222,6 +228,8 @@ return [
         'release_seal_source_invalid' => 'the folder has no signed release files.',
         'release_trusted_keys_missing' => 'there is no key to check the signature.',
         'release_verification_failed' => 'the release signature did not pass the check.',
+        'update_addon_not_licensed' => 'the site has no right to this addon: try it or buy it in «Addons».',
+        'update_batch_addon_not_licensed' => 'the site has no right to this addon: it is not installed until it is tried or bought in «Addons».',
         'update_license_required' => 'the update server has no licence for this site: add the licence to the site in the registration, or check its site key.',
         'update_license_expired' => 'the licence of this site has expired: renew it to take updates.',
         'update_license_revoked' => 'the licence of this site was revoked.',

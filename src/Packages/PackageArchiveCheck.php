@@ -12,7 +12,9 @@ use Larena\UpdateClient\Release\ReleaseArchiveExtractor;
  * the distribution's autoloader (`vendor/composer`) is kept, so the package must load the same way.
  *
  * - its `composer.json` names the package and keeps the installed `autoload` and `extra.laravel` (providers);
- * - every package it requires is installed (php, extensions and Composer itself aside);
+ * - every package it requires is installed (php, extensions and Composer itself aside), or an installed package
+ *   replaces or provides it in a version the requirement allows ({@see InstalledPackages::provider()}:
+ *   `illuminate/database ^13.0` is met by `laravel/framework` v13 that replaces it with `self.version`);
  * - every class file the class map names for it is still in the archive, and when the autoloader is authoritative no
  *   new PHP file appears under its autoload folders (it could never load).
  *
@@ -62,10 +64,12 @@ final class PackageArchiveCheck
                 $refusals[] = self::refusal($name, 'extra.laravel (providers) differs from the installed package');
             }
         }
-        foreach (array_keys(is_array($data['require'] ?? null) ? $data['require'] : []) as $dependency) {
+        foreach (is_array($data['require'] ?? null) ? $data['require'] : [] as $dependency => $rule) {
             if (is_string($dependency) && preg_match('/\A(php|php-64bit|composer|composer-plugin-api|composer-runtime-api)\z|\A(ext|lib)-/D', $dependency) !== 1
-                && !isset($installed->composer[$dependency]) && !in_array($dependency, $batch, true)) {
-                $refusals[] = self::refusal($name, 'requires ' . $dependency . ' (not installed)');
+                && !isset($installed->composer[$dependency]) && !in_array($dependency, $batch, true)
+                && $installed->provider($dependency, is_string($rule) ? $rule : null) === null) {
+                $refusals[] = self::refusal($name, 'requires ' . $dependency . (is_string($rule) ? ' ' . $rule : '') . ' (not installed'
+                    . (self::providedOther($installed, $dependency) ? ', the installed replacement is another version' : '') . ')');
             }
         }
         if ($installed->classmap !== null && !$generated) {
@@ -73,6 +77,20 @@ final class PackageArchiveCheck
         }
 
         return $refusals;
+    }
+
+    /** Whether an installed package replaces or provides `$dependency` in some version (not the one required). */
+    private static function providedOther(InstalledPackages $installed, string $dependency): bool
+    {
+        foreach ($installed->composer as $entry) {
+            foreach (['replace', 'provide'] as $kind) {
+                if (is_array($entry[$kind] ?? null) && isset($entry[$kind][$dependency])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

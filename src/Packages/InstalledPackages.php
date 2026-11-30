@@ -12,7 +12,8 @@ use RuntimeException;
  *
  * - the product version (the release marker, {@see \Larena\UpdateClient\Release\ReleasePointer::version()});
  * - every installed package with its version and Composer entry (`vendor/composer/installed.json`: `autoload`,
- *   `extra.laravel`, `require`), the versions of packages a batch already replaced taken from
+ *   `extra.laravel`, `require`, `replace`, `provide`: what a package replaces or provides counts as installed,
+ *   {@see provider()}), the versions of packages a batch already replaced taken from
  *   `.larena-packages.json` ({@see RECORD}) of the release;
  * - the compatibility rules of those batch packages (from their kept signed releases), so a later batch keeps them;
  * - which of them a batch added (`added`: the set did not have them, {@see PackageAutoload});
@@ -106,6 +107,32 @@ final readonly class InstalledPackages
         }
 
         return $this->isBuiltIn($package) ? $this->productVersion : $this->versions[$package];
+    }
+
+    /**
+     * The installed package that replaces or provides `$dependency` in a version `$constraint` allows, as Composer
+     * matches it (`installed.json` `replace` / `provide`): `laravel/framework` replaces `illuminate/database` at its own
+     * version (`self.version`). Null when none does, or when a rule is not one {@see VersionConstraint} can check (then
+     * the requirement is not met: never guessed). `$constraint` null: any version.
+     */
+    public function provider(string $dependency, ?string $constraint = null): ?string
+    {
+        $wanted = $constraint === null ? '*' : VersionConstraint::fromComposer($constraint);
+        foreach ($this->composer as $name => $entry) {
+            foreach (['replace', 'provide'] as $kind) {
+                $given = is_array($entry[$kind] ?? null) ? ($entry[$kind][$dependency] ?? null) : null;
+                if (!is_string($given)) {
+                    continue;
+                }
+                $own = (string) ($this->ruleVersion((string) $name) ?? '');
+                $given = trim($given) === 'self.version' ? $own : VersionConstraint::fromComposer($given);
+                if ($given !== '' && VersionConstraint::intersects($given, $wanted)) {
+                    return (string) $name;
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function read(string $releaseDirectory, string $productVersion): self

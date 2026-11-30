@@ -208,6 +208,12 @@ final class PackageSource
             return 'update_download_failed';
         }
 
+        // Matrix 17: the server refuses a closed package the site's licence has no own row for — an addon without a
+        // right, said as such («Нет права на дополнение»), not as a licence the site lacks.
+        if (in_array($code, ['license_required', 'update_license_required'], true) && is_array($answer) && ($answer['reason'] ?? null) === 'package_not_licensed') {
+            return 'update_addon_not_licensed';
+        }
+
         return match (true) {
             in_array($code, ['license_required', 'license_expired', 'license_revoked', 'license_suspended'], true) => 'update_' . $code,
             $code === 'site_key_required', $response->status === 401 => ($sent ?? $this->headers($source)) !== [] ? 'update_site_key_rejected' : 'update_site_key_required',

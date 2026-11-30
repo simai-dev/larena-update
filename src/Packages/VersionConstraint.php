@@ -62,6 +62,55 @@ final class VersionConstraint
         return true;
     }
 
+    /**
+     * A Composer `require` / `replace` / `provide` constraint in this class's syntax: a single `|` is an alternative as
+     * `||` is, a stability flag (`@dev`, `@stable`) is dropped. What is still not a rule here stays invalid.
+     */
+    public static function fromComposer(string $constraint): string
+    {
+        $constraint = (string) preg_replace('/@[a-z]+\b/i', '', $constraint);
+
+        return trim((string) preg_replace('/\s*\|{1,2}\s*/', ' || ', $constraint));
+    }
+
+    /**
+     * Whether some version holds both rules (Composer's «does the provided version match the required one»). Exact for
+     * a rule that is a version or a list of versions (`self.version`, `1.0 || 2.0`) and for `*`; for two ranges it tries
+     * every bound named by either rule and the patch right after it, which finds any overlap of these ranges. False when
+     * either rule is not one this class can check.
+     */
+    public static function intersects(string $a, string $b): bool
+    {
+        if (!self::valid($a) || !self::valid($b)) {
+            return false;
+        }
+        $points = [];
+        foreach ([$a, $b] as $rule) {
+            foreach (explode('||', $rule) as $alternative) {
+                foreach (self::conditions($alternative) as $condition) {
+                    $parsed = $condition === '*' ? null : self::parse($condition);
+                    if ($parsed === null) {
+                        continue;
+                    }
+                    [$major, $minor, $patch] = array_map('intval', explode('.', $parsed[1]));
+                    $points[$parsed[1]] = true;
+                    $points[$major . '.' . $minor . '.' . ($patch + 1)] = true;
+                }
+            }
+        }
+        if ($points === []) {
+            // Both rules are `*`.
+            return true;
+        }
+        foreach (array_keys($points) as $point) {
+            if (self::satisfies((string) $point, $a) && self::satisfies((string) $point, $b)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** `major.minor.patch` of a version, or null when it is not one (`dev-main`). */
     public static function normalize(string $version): ?string
     {

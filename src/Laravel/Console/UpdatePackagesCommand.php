@@ -9,11 +9,16 @@ use Illuminate\Contracts\Translation\Translator;
 use Larena\Licensing\Site\SiteDataAccess;
 use Larena\UpdateClient\Enums\UpdateCycleState;
 use Larena\UpdateClient\Laravel\SiteUpdateClient;
+use Larena\UpdateClient\Packages\AddonOffer;
 use Larena\UpdateClient\Packages\InstalledPackages;
 use Larena\UpdateClient\Packages\PackageBatch;
 use Larena\UpdateClient\Packages\PackageBatchPlan;
 use Larena\UpdateClient\Packages\PackageBatchPlanner;
+use Larena\UpdateClient\Packages\PackageArchiveCheck;
 use Larena\UpdateClient\Packages\PackageBatchRefused;
+use Larena\UpdateClient\Packages\PackageRelease;
+use Larena\UpdateClient\Packages\PackageSource;
+use Larena\UpdateClient\Release\ReleaseArchiveExtractor;
 use Larena\UpdateClient\Release\ReleaseDirectory;
 use RuntimeException;
 use Throwable;
@@ -64,13 +69,22 @@ final class UpdatePackagesCommand extends UpdateCommand
             $installed = InstalledPackages::read($client->siteRoot() . '/releases/' . ReleaseDirectory::id($release), $installedVersion);
             $plan = (new PackageBatchPlanner($client->packageLicence()))->plan($list, $installed, $only);
             $payload = self::plan($plan, $installed) + ['installed' => $installedVersion, 'release' => $release, 'source' => $from];
-            $payload['held'] = array_map(fn (array $held): array => $held + ['text' => self::heldText($held, $this->translator())], $payload['held']);
+            $payload['held'] = array_map(fn (array $held): array => $held + ['text' => self::heldText($held, $this->translator())]
+                + (($held['reason'] ?? null) === AddonOffer::REASON ? ['addon' => self::addon((string) $held['package'])->toArray($this->translator())] : []), $payload['held']);
             $payload['available'] = array_map(fn (array $new): array => $new + ['text' => self::availableText($new, $this->translator())], $payload['available']);
             if ($plan->refused()) {
                 return ['status' => 'refused', 'reason' => $plan->refusals[0]['reason']] + $payload;
             }
             if ($plan->empty()) {
                 return ['status' => 'up_to_date'] + $payload;
+            }
+            // The list runs the check the cycle's verify runs (archive in hand: its composer.json against this release), so
+            // it never promises a batch the install would refuse; the archives stay for --apply.
+            [$archives, $blocked] = $this->archives($plan, $installed, $source, $from);
+            if ($blocked !== []) {
+                $payload['refusals'] = [...$payload['refusals'], ...$blocked];
+
+                return ['status' => 'refused', 'reason' => $blocked[0]['reason']] + $payload;
             }
             if (!$apply || $actor === null) {
                 return ['status' => 'available'] + $payload;
@@ -81,14 +95,6 @@ final class UpdatePackagesCommand extends UpdateCommand
                 $key = 'packages:' . $list->listVersion . ':' . bin2hex(random_bytes(8));
             } elseif (preg_match('/\A[A-Za-z0-9][A-Za-z0-9:._-]{2,127}\z/D', $key) !== 1) {
                 throw new RuntimeException('update_idempotency_key_invalid');
-            }
-            $archives = [];
-            try {
-                foreach ($plan->releases as $package) {
-                    $archives[$package->package] = $source->download($package, $from);
-                }
-            } catch (Throwable $exception) {
-                return ['status' => 'failed', 'reason' => self::reason($exception)] + $payload;
             }
             $preflight = $client->preflight();
             $cycle = $client->cycle($actor, $preflight)->applyCandidate(
@@ -143,7 +149,9 @@ final class UpdatePackagesCommand extends UpdateCommand
                 $lines[] = '  skipped: ' . $skipped['package'] . ' ' . $this->newerIncompatible($skipped['version'], $skipped['requirement']);
             }
             foreach ((array) ($payload['refusals'] ?? []) as $refusal) {
-                $lines[] = '  ' . $refusal['package'] . ': ' . $refusal['reason'] . ' — ' . $refusal['requirement'];
+                $lines[] = isset($refusal['text']) && is_string($refusal['text'])
+                    ? '  ' . $refusal['package'] . ': ' . $refusal['text']
+                    : '  ' . $refusal['package'] . ': ' . $refusal['reason'] . ' — ' . $refusal['requirement'];
             }
             if ($status === 'available') {
                 $lines[] = 'Install it with: php artisan larena:update:packages --apply --actor=<administrator subject_ref>';
@@ -154,6 +162,50 @@ final class UpdatePackagesCommand extends UpdateCommand
 
             return $lines;
         }, ['up_to_date', 'available', UpdateCycleState::Completed->value]);
+    }
+
+    /**
+     * Downloads the batch's archives (kept in the download folder, so `--apply` takes the same files) and checks each
+     * exactly as {@see \Larena\UpdateClient\Packages\PackageBatchCandidate::prepare()} does ({@see PackageArchiveCheck}).
+     * A package the update server will not give is blocked with its reason; one without a right to its addon (matrix 17,
+     * `update_addon_not_licensed`) with «Нет права на дополнение «…»» and its try/buy actions.
+     *
+     * @return array{0: array<string,string>, 1: list<array<string,mixed>>}
+     */
+    private function archives(PackageBatchPlan $plan, InstalledPackages $installed, PackageSource $source, string $from): array
+    {
+        $archives = [];
+        $blocked = [];
+        $names = array_map(static fn (PackageRelease $release): string => $release->package, $plan->releases);
+        $extractor = new ReleaseArchiveExtractor();
+        foreach ($plan->releases as $release) {
+            try {
+                $archives[$release->package] = $source->download($release, $from);
+            } catch (Throwable $exception) {
+                $reason = self::reason($exception);
+                if ($reason === 'update_addon_not_licensed') {
+                    $addon = self::addon($release->package);
+                    $blocked[] = ['reason' => $reason, 'package' => $release->package, 'requirement' => 'package_not_licensed',
+                        'text' => $addon->text($this->translator()), 'addon' => $addon->toArray($this->translator())];
+                } else {
+                    $blocked[] = ['reason' => $reason, 'package' => $release->package, 'requirement' => 'the archive ' . $release->version . ' could not be downloaded'];
+                }
+                continue;
+            }
+            try {
+                $blocked = [...$blocked, ...PackageArchiveCheck::check($extractor, $release, $archives[$release->package], $installed, $names)];
+            } catch (Throwable $exception) {
+                $blocked[] = ['reason' => self::reason($exception), 'package' => $release->package, 'requirement' => 'the archive ' . $release->version . ' could not be checked'];
+            }
+        }
+
+        return [$archives, $blocked];
+    }
+
+    /** The addon of a closed package (capability catalog); without a catalog entry, the package itself, buy only. */
+    private static function addon(string $package): AddonOffer
+    {
+        return AddonOffer::of($package) ?? new AddonOffer($package, '', '', null);
     }
 
     /** @return array<string,mixed> */
@@ -191,6 +243,10 @@ final class UpdatePackagesCommand extends UpdateCommand
     public static function heldText(array $held, ?Translator $translator): string
     {
         $package = (string) $held['package'];
+        if (($held['reason'] ?? null) === AddonOffer::REASON) {
+            // Matrix 17: no right to the addon at all — try or buy it, not «нет лицензии».
+            return $package . ': ' . self::addon($package)->text($translator);
+        }
         $version = (string) $held['version'];
         $from = (string) ($held['from'] ?? $version);
         $newer = $from !== $version;

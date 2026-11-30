@@ -35,7 +35,10 @@ namespace Larena\UpdateClient\Packages;
  * {@see PackageBatchPlan::$held}: `update_batch_updates_ended` (out after «updates until», with that date) or
  * `update_batch_licence_needed` (the licence gives no updates for it) — also for a closed package the site's
  * capabilities name but that is not installed yet (matrix 18), so a list with such releases is never silent; one line
- * per package, `from` its first held release («0.1.1 и новее»). Such a package's newest covered release that fits is
+ * per package, `from` its first held release («0.1.1 и новее»). A closed package the site has no right to at all (the
+ * licence's `package_not_licensed`: no own «updates until» row, matrix 17) is held as {@see AddonOffer::REASON}, an addon
+ * to try or buy: in the plain list also when the site does not have it and its capabilities do not name it, so it is
+ * said, never offered to install. Such a package's newest covered release that fits is
  * {@see PackageBatchPlan::$available} (`how`: `--only=<package>`): a package the site does not have is installed only
  * when asked by name (owner variant), but it is said. Only a package with no compatible covered release is
  * refused (`update_batch_incompatible`, the rule its newest covered release fails, as before); a plan with a refusal
@@ -110,7 +113,16 @@ final readonly class PackageBatchPlanner
         // The newest covered release that fits the site is `available` (installed with `--only=<package>`).
         $available = [];
         if ($only === []) {
-            foreach ($this->licence->packages() as $name) {
+            // Matrix 17: a closed package in the list that the site has no right to (no own «updates until» row) is said as
+            // an addon to try or buy, never offered to install (`update_batch_addon_not_licensed`).
+            $offered = $this->licence->packages();
+            foreach ($list->releases as $release) {
+                if ($release->isPaid() && !isset($installed->versions[$release->package]) && !in_array($release->package, $offered, true)
+                    && $this->licence->refusal($release->package, $release->releasedAt) === SiteLicensingUpdateLicence::NOT_LICENSED) {
+                    $offered[] = $release->package;
+                }
+            }
+            foreach ($offered as $name) {
                 if (isset($names[$name]) || isset($installed->versions[$name])) {
                     continue;
                 }
@@ -229,7 +241,7 @@ final readonly class PackageBatchPlanner
                 $refusals[] = self::incompatible($name, 'larena ' . $release->requiresLarena . ' (the site runs ' . $installed->productVersion . ')');
             }
             foreach ($release->requiresPackages as $dependency => $rule) {
-                $refusals = [...$refusals, ...self::rule($name, $dependency, $rule, $after)];
+                $refusals = [...$refusals, ...self::rule($name, $dependency, $rule, $after, $installed)];
             }
         }
         // A package an earlier batch installed keeps its own rules against the packages this batch replaces.
@@ -239,7 +251,7 @@ final readonly class PackageBatchPlanner
             }
             foreach ($rules['packages'] as $dependency => $rule) {
                 if (isset($batch[$dependency])) {
-                    $refusals = [...$refusals, ...self::rule($name, $dependency, $rule, $after)];
+                    $refusals = [...$refusals, ...self::rule($name, $dependency, $rule, $after, $installed)];
                 }
             }
         }
@@ -285,7 +297,7 @@ final readonly class PackageBatchPlanner
             $failed[] = 'larena ' . $release->requiresLarena . ' (the site runs ' . $installed->productVersion . ')';
         }
         foreach ($release->requiresPackages as $dependency => $rule) {
-            foreach (self::rule($release->package, $dependency, $rule, $after) as $refusal) {
+            foreach (self::rule($release->package, $dependency, $rule, $after, $installed) as $refusal) {
                 $failed[] = $refusal['requirement'];
             }
         }
@@ -303,8 +315,12 @@ final readonly class PackageBatchPlanner
      * @param array<string,string> $after
      * @return list<array{reason:string, package:string, requirement:string}>
      */
-    private static function rule(string $package, string $dependency, string $rule, array $after): array
+    private static function rule(string $package, string $dependency, string $rule, array $after, ?InstalledPackages $installed = null): array
     {
+        // Not installed by that name, but an installed package replaces or provides it in an allowed version (Composer).
+        if (!isset($after[$dependency]) && $installed?->provider($dependency, $rule) !== null) {
+            return [];
+        }
         if (!isset($after[$dependency])) {
             return [self::incompatible($package, $dependency . ' ' . $rule . ' (not installed)')];
         }
@@ -338,7 +354,11 @@ final readonly class PackageBatchPlanner
 
         return [
             'package' => $package, 'version' => $newest->version, 'from' => ($uncovered[count($uncovered) - 1] ?? $newest)->version,
-            'reason' => $reason === 'updates_period_ended' ? 'update_batch_updates_ended' : 'update_batch_licence_needed',
+            'reason' => match ($reason) {
+                'updates_period_ended' => 'update_batch_updates_ended',
+                SiteLicensingUpdateLicence::NOT_LICENSED => AddonOffer::REASON,
+                default => 'update_batch_licence_needed',
+            },
             'requirement' => self::licenceRequirement($reason, $newest),
             'updates_until' => $until?->format('Y-m-d'),
         ];
