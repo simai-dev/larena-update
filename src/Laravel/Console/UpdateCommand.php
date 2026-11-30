@@ -28,6 +28,10 @@ abstract class UpdateCommand extends Command
         } catch (Throwable $exception) {
             $payload = ['status' => 'failed', 'reason' => self::reason($exception)];
         }
+        if (($payload['status'] ?? null) === 'failed' && is_string($payload['reason'] ?? null) && !isset($payload['hint'])
+            && ($hint = $this->hint($payload['reason'])) !== null) {
+            $payload['hint'] = $hint;
+        }
         $ok = in_array($payload['status'] ?? null, $okStates, true);
         if ((bool) $this->option('json')) {
             $this->line((string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -35,6 +39,9 @@ abstract class UpdateCommand extends Command
             $this->error('Failed: ' . $payload['reason'] . '.');
             if (($text = $this->explain((string) $payload['reason'])) !== null) {
                 $this->error($text);
+            }
+            if (isset($payload['hint'])) {
+                $this->error((string) $payload['hint']);
             }
             foreach ((array) ($payload['source_errors'] ?? []) as $source => $reason) {
                 $reason = is_scalar($reason) ? (string) $reason : '';
@@ -102,6 +109,33 @@ abstract class UpdateCommand extends Command
         }
 
         return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+    }
+
+    /**
+     * What to do about a refusal the console can fix itself (a missing or malformed --actor), in the site's language from
+     * the package's `console.hints` (ru and en); the English words when the site has no translator. Null for any other
+     * reason. `--json` carries it as `hint`, next to the unchanged reason code.
+     */
+    final protected function hint(string $reason): ?string
+    {
+        if (!in_array($reason, ['update_actor_required', 'update_actor_invalid'], true)) {
+            return null;
+        }
+        $key = 'larena-update-client::console.hints.' . $reason;
+        if (isset($this->laravel) && $this->laravel->bound('translator')) {
+            try {
+                $text = $this->laravel->make('translator')->get($key);
+                if (is_string($text) && $text !== '' && $text !== $key) {
+                    return $text;
+                }
+            } catch (Throwable) {
+                // Falls through to the package's English words.
+            }
+        }
+        $words = require dirname(__DIR__, 3) . '/resources/lang/en/console.php';
+        $text = $words['hints'][$reason] ?? null;
+
+        return is_string($text) ? $text : null;
     }
 
     final protected static function reason(Throwable $exception): string

@@ -244,7 +244,10 @@
     "tests/Unit/DeveloperKeyDownloadTest.php",
     "src/Packages/AddonOffer.php",
     "tests/Unit/AddonRightAndReplacedPackagesTest.php",
-    "tests/Unit/AddedPackageRevisionTest.php"
+    "tests/Unit/AddedPackageRevisionTest.php",
+    "resources/lang/en/console.php",
+    "resources/lang/ru/console.php",
+    "tests/Unit/UpdateActorHintTest.php"
   ],
   "forbidden_files": [
     "resources/*",
