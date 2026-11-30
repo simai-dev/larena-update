@@ -38,7 +38,7 @@
             </details>
             <div class="larena-page-actions m-top-1">
                 @if ($canRestore)
-                    <sf-button text="{{ __('larena-update-client::integrity.restore.button') }}" appearance="filled" scheme="primary" href="{{ route('larena.update-client.integrity.restore', ['finding' => $finding['key']], false) }}" data-integrity-restore></sf-button>
+                    <sf-button text="{{ __('larena-update-client::integrity.restore.button') }}" appearance="default" scheme="primary" href="{{ route('larena.update-client.integrity.restore', ['finding' => $finding['key']], false) }}" data-integrity-restore></sf-button>
                 @endif
                 <sf-button text="{{ __('larena-update-client::integrity.finding.back') }}" appearance="outline" scheme="on-surface" href="{{ route('larena.update-client.integrity.index', [], false) }}"></sf-button>
             </div>
