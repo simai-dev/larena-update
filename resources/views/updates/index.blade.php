@@ -62,7 +62,7 @@
                 {!! $C::alert(__('larena-update-client::updates.new.available', ['version' => $check['version'], 'installed' => $view['installed']]), 'info') !!}
                 @if ($notes !== '')
                     <h3>{{ __('larena-update-client::updates.new.notes') }}</h3>
-                    <p class="text-break-word" data-updates-notes>{{ $notes }}</p>
+                    <p class="text-break" data-updates-notes>{{ $notes }}</p>
                 @endif
                 @if ($check['backward_incompatible_migrations'] ?? false)
                     {!! $C::alert(__('larena-update-client::updates.new.incompatible'), 'warning') !!}
@@ -72,7 +72,7 @@
                 {!! $C::alert($reason($check['reason'] ?? null), 'warning', __('larena-update-client::updates.new.failed')) !!}
             @endif
             @if ($check !== null)
-                <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.new.checked') }} <sf-time datetime="{{ $check['checked_at'] }}" format="datetime"></sf-time></p>
+                <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::updates.new.checked') }} <sf-time datetime="{{ $check['checked_at'] }}" format="datetime"></sf-time></p>
             @endif
             @if ($view['queued'])
                 {!! $C::alert(__('larena-update-client::updates.new.queued', ['version' => $view['queued']['version']]), 'info') !!}
@@ -92,7 +92,7 @@
                     @endif
                 </div>
                 @if (($check['status'] ?? null) === 'available' && ! $view['queue'])
-                    <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.new.no_queue', ['version' => $check['version']]) }}</p>
+                    <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::updates.new.no_queue', ['version' => $check['version']]) }}</p>
                 @endif
             @endif
         </section>
@@ -110,7 +110,7 @@
             @else
                 <ul class="m-0" data-updates-journal>
                     @foreach ($view['cycles'] as $cycle)
-                        <li class="m-bottom-1 text-break-word" id="update-cycle-{{ $cycle['cycle_id'] }}" data-updates-cycle="{{ $cycle['state'] }}" @isset($cycle['solution']) data-updates-solution="{{ $cycle['solution'] }}" @endisset>
+                        <li class="m-bottom-1 text-break" id="update-cycle-{{ $cycle['cycle_id'] }}" data-updates-cycle="{{ $cycle['state'] }}" @isset($cycle['solution']) data-updates-solution="{{ $cycle['solution'] }}" @endisset>
                             @isset($cycle['solution'])
                                 {{-- A solution (§14 stage 4): «Решение <id> <version> установлено». --}}
                                 <strong>{{ __('larena-update-client::updates.journal.solution', ['solution' => $cycle['solution'], 'version' => $cycle['solution_version'] ?? '?']) }}</strong>
@@ -122,16 +122,16 @@
                                 · {{ __('larena-update-client::updates.journal.step', ['step' => $cycle['failed_step']]) }}: {{ $reason($cycle['reason'] ?? null) }}
                             @endif
                             @if (isset($cycle['updated_at']))
-                                <span class="text-small color-on-surface-variant">· <sf-time datetime="{{ $cycle['updated_at'] }}" format="datetime"></sf-time></span>
+                                <span class="text-1/2 color-on-surface-variant">· <sf-time datetime="{{ $cycle['updated_at'] }}" format="datetime"></sf-time></span>
                             @endif
                         </li>
                     @endforeach
                 </ul>
             @endif
-            <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.rollback') }}</p>
-            <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.recover') }}</p>
+            <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::updates.journal.rollback') }}</p>
+            <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::updates.journal.recover') }}</p>
             @if (collect($view['cycles'])->contains(fn (array $cycle): bool => isset($cycle['solution'])))
-                <p class="text-small color-on-surface-variant">{{ __('larena-update-client::updates.journal.solution_rollback') }}</p>
+                <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::updates.journal.solution_rollback') }}</p>
             @endif
         </section>
     </div>

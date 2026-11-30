@@ -18,7 +18,7 @@
                 {!! $C::alert(__('larena-update-client::integrity.core.changed_text', ['count' => count($check->problems)]), 'danger', $checkWords['status']) !!}
                 <ul class="m-top-1">
                     @foreach ($check->problems as $path => $problem)
-                        <li class="text-break-word"><code>{{ $path }}</code> — {{ __('larena-update-client::integrity.problems.' . $problem) }}</li>
+                        <li class="text-break"><code>{{ $path }}</code> — {{ __('larena-update-client::integrity.problems.' . $problem) }}</li>
                     @endforeach
                 </ul>
             @elseif ($check->status === 'source')
@@ -73,10 +73,10 @@
                     @else
                         <ul class="m-0">
                             @foreach ($items as $finding)
-                                <li class="m-bottom-1 text-break-word">
+                                <li class="m-bottom-1 text-break">
                                     <a href="{{ route('larena.update-client.integrity.finding', ['key' => $finding['key']], false) }}"><code>{{ $label($finding) }}</code></a>
                                     — {{ $kind($finding['kind']) }}
-                                    <span class="text-small color-on-surface-variant">· <sf-time datetime="{{ $finding['last_seen'] ?? '' }}" format="datetime"></sf-time></span>
+                                    <span class="text-1/2 color-on-surface-variant">· <sf-time datetime="{{ $finding['last_seen'] ?? '' }}" format="datetime"></sf-time></span>
                                 </li>
                             @endforeach
                         </ul>
@@ -88,15 +88,15 @@
         {{-- The quarantine: extra files moved away, never deleted; each can come back. --}}
         <section class="larena-panel larena-panel-padded" aria-labelledby="integrity-quarantine-heading" data-integrity-part="quarantine">
             <h2 id="integrity-quarantine-heading">{{ __('larena-update-client::integrity.quarantine.title', ['count' => count($quarantine)]) }}</h2>
-            <p class="text-small color-on-surface-variant">{{ __('larena-update-client::integrity.quarantine.where') }}</p>
+            <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::integrity.quarantine.where') }}</p>
             @if ($quarantine === [])
                 <p>{{ __('larena-update-client::integrity.quarantine.empty') }}</p>
             @else
                 <ul class="m-0">
                     @foreach ($quarantine as $item)
-                        <li class="m-bottom-1 text-break-word">
+                        <li class="m-bottom-1 text-break">
                             <code>{{ $label($item) }}</code>
-                            <span class="text-small color-on-surface-variant">· <sf-time datetime="{{ $item['moved_at'] }}" format="datetime"></sf-time></span>
+                            <span class="text-1/2 color-on-surface-variant">· <sf-time datetime="{{ $item['moved_at'] }}" format="datetime"></sf-time></span>
                             @if ($canAct)
                                 · <a href="{{ route('larena.update-client.integrity.quarantine', ['id' => $item['id']], false) }}">{{ __('larena-update-client::integrity.quarantine.return') }}</a>
                             @endif
@@ -104,7 +104,7 @@
                     @endforeach
                 </ul>
             @endif
-            <p class="text-small color-on-surface-variant">{{ __('larena-update-client::integrity.archive_where', ['path' => $archive]) }}</p>
+            <p class="text-1/2 color-on-surface-variant">{{ __('larena-update-client::integrity.archive_where', ['path' => $archive]) }}</p>
         </section>
     </div>
 @endsection
