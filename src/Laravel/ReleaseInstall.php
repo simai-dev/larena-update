@@ -6,6 +6,7 @@ namespace Larena\UpdateClient\Laravel;
 
 use Larena\UpdateClient\Data\UpdateCycleSnapshot;
 use Larena\UpdateClient\Enums\UpdateCycleState;
+use Larena\UpdateClient\Packages\AddonCarry;
 use RuntimeException;
 use Throwable;
 
@@ -38,16 +39,23 @@ final readonly class ReleaseInstall
         }
 
         $preflight = $client->preflight();
+        // The addons a package batch installed go into the new release in the same cycle (or the update is refused
+        // before anything switches, naming the addon).
+        $carry = $client->addonCarry();
         $cycle = $client->cycle($actor, $preflight)->apply(
             $client->request($download->release, $actor, $idempotencyKey),
             $download->releaseBytes,
             $download->signatureBytes,
             $download->archivePath,
             $client->channel(),
+            $carry,
         );
         if ($cycle->state === UpdateCycleState::Completed) {
             try {
                 $source->forget($version);
+                if ($carry->usedSource()) {
+                    $client->packageSource()->forget();
+                }
             } catch (Throwable) {
                 // A leftover download folder is cleaned on the next run; the update itself is done.
             }
@@ -57,7 +65,8 @@ final readonly class ReleaseInstall
         // requested ones are said instead, so the refusal reads «Update 1.7.2 → 1.7.3», never «? → ?».
         return ['status' => $cycle->state->value, 'source' => $download->source, 'idempotency_key' => $idempotencyKey, 'notes' => $preflight->notes()]
             + self::cycle($cycle)
-            + ['from' => $installed, 'to' => $version];
+            + ['from' => $installed, 'to' => $version]
+            + ($cycle->reasonCode === AddonCarry::REASON ? ['refusals' => $carry->refusals()] : []);
     }
 
     /** @return array<string,mixed> one cycle as the commands and the admin journal show it (a solution cycle names it) */

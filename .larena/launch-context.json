@@ -247,7 +247,10 @@
     "tests/Unit/AddedPackageRevisionTest.php",
     "resources/lang/en/console.php",
     "resources/lang/ru/console.php",
-    "tests/Unit/UpdateActorHintTest.php"
+    "tests/Unit/UpdateActorHintTest.php",
+    "src/Packages/AddonCarry.php",
+    "src/Packages/CarriedAddons.php",
+    "tests/Unit/AddonCarryTest.php"
   ],
   "forbidden_files": [
     "resources/*",

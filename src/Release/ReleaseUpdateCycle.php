@@ -13,6 +13,7 @@ use Larena\UpdateClient\Data\ReleaseTransition;
 use Larena\UpdateClient\Data\UpdateCycleRequest;
 use Larena\UpdateClient\Data\UpdateCycleSnapshot;
 use Larena\UpdateClient\Enums\UpdateCycleState;
+use Larena\UpdateClient\Packages\AddonCarry;
 use RuntimeException;
 use Throwable;
 
@@ -77,11 +78,12 @@ final readonly class ReleaseUpdateCycle
         $this->pointer = new ReleasePointer($this->site);
     }
 
-    public function apply(UpdateCycleRequest $request, string $releaseBytes, string $signatureBytes, string $archivePath, string $channel = 'stable'): UpdateCycleSnapshot
+    /** A signed set release; with `$carry` the addons a batch installed go into the new release too ({@see AddonCarry}). */
+    public function apply(UpdateCycleRequest $request, string $releaseBytes, string $signatureBytes, string $archivePath, string $channel = 'stable', ?AddonCarry $carry = null): UpdateCycleSnapshot
     {
         return $this->applyCandidate(
             $request,
-            new SignedReleaseCandidate($this->verifier, $this->extractor, $releaseBytes, $signatureBytes, $archivePath, $channel),
+            new SignedReleaseCandidate($this->verifier, $this->extractor, $releaseBytes, $signatureBytes, $archivePath, $channel, $carry),
             $channel,
         );
     }

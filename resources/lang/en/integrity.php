@@ -297,6 +297,7 @@ return [
         'update_batch_installed_unreadable' => 'the list of installed packages (vendor/composer/installed.json) could not be read.',
         'update_batch_record_unreadable' => 'the record of packages installed by earlier batches (.larena-packages.json) could not be read.',
         'update_batch_autoload_unsupported' => 'the new package cannot be added to this site\'s autoloader without Composer (it loads its classes another way, or a class name is already taken). It needs a set release; nothing on the site changed.',
+        'update_addon_incompatible' => 'an addon installed on this site does not fit the new release, and the update server has no version of it that does. The update was not installed; nothing on the site changed. Ask the addon\'s developer for a compatible version, or remove the addon first (larena:update:remove).',
         'update_remove_not_installed' => 'this package is not installed on the site: there is nothing to remove.',
         'update_remove_not_addon' => 'this package is part of the product: only an addon can be removed.',
         'update_remove_required' => 'another installed package needs this addon: remove that package first.',

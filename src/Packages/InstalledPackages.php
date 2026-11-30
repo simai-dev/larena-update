@@ -135,24 +135,31 @@ final readonly class InstalledPackages
         return null;
     }
 
+    /**
+     * What a signed set release will run, read from its archive before anything is unpacked (a set update carries
+     * the addons of the running release into it, {@see AddonCarry}): `installed.json` and the class map from
+     * {@see PackageAutoload::originals()} (each checked against the signed set list), whether the autoloader is
+     * authoritative from `autoload_real.php`. No batch record: a set release has none of its own.
+     *
+     * @param array<string,string> $originals {@see PackageAutoload::originals()}
+     */
+    public static function fromSet(array $originals, ?string $autoloadReal, string $productVersion): self
+    {
+        try {
+            $installed = json_decode((string) ($originals[PackageAutoload::INSTALLED_JSON] ?? ''), true, 64, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new RuntimeException('update_batch_installed_unreadable');
+        }
+        [$versions, $composer] = self::entries(is_array($installed) ? $installed : throw new RuntimeException('update_batch_installed_unreadable'));
+        [$classmap, $authoritative] = self::classmapText($originals[PackageAutoload::CLASSMAP] ?? null, $autoloadReal);
+
+        return new self($productVersion, $versions, $composer, [], [], 0, $classmap, $authoritative);
+    }
+
     public static function read(string $releaseDirectory, string $productVersion): self
     {
         $release = rtrim($releaseDirectory, '/');
-        $installed = self::json($release . '/vendor/composer/installed.json', 'update_batch_installed_unreadable');
-        $entries = array_is_list($installed) ? $installed : ($installed['packages'] ?? null);
-        if (!is_array($entries) || !array_is_list($entries)) {
-            throw new RuntimeException('update_batch_installed_unreadable');
-        }
-        $versions = [];
-        $composer = [];
-        foreach ($entries as $entry) {
-            $name = is_array($entry) ? ($entry['name'] ?? null) : null;
-            if (!is_string($name) || preg_match('/\A[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*\z/D', $name) !== 1) {
-                continue;
-            }
-            $versions[$name] = is_string($entry['version'] ?? null) ? $entry['version'] : 'unknown';
-            $composer[$name] = $entry;
-        }
+        [$versions, $composer] = self::entries(self::json($release . '/vendor/composer/installed.json', 'update_batch_installed_unreadable'));
 
         $kept = [];
         $requirements = [];
@@ -192,18 +199,52 @@ final readonly class InstalledPackages
         return new self($productVersion, $versions, $composer, $requirements, $kept, $listVersion, $classmap, $authoritative, $added, $release);
     }
 
+    /**
+     * The packages of an `installed.json`: [package => version, package => entry].
+     *
+     * @param array<array-key,mixed> $installed
+     * @return array{0: array<string,string>, 1: array<string,array<array-key,mixed>>}
+     */
+    private static function entries(array $installed): array
+    {
+        $entries = array_is_list($installed) ? $installed : ($installed['packages'] ?? null);
+        if (!is_array($entries) || !array_is_list($entries)) {
+            throw new RuntimeException('update_batch_installed_unreadable');
+        }
+        $versions = [];
+        $composer = [];
+        foreach ($entries as $entry) {
+            $name = is_array($entry) ? ($entry['name'] ?? null) : null;
+            if (!is_string($name) || preg_match('/\A[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*\z/D', $name) !== 1) {
+                continue;
+            }
+            $versions[$name] = is_string($entry['version'] ?? null) ? $entry['version'] : 'unknown';
+            $composer[$name] = $entry;
+        }
+
+        return [$versions, $composer];
+    }
+
     /** @return array{0: list<string>|null, 1: bool} */
     private static function classmap(string $composerDirectory): array
     {
         $file = $composerDirectory . '/autoload_classmap.php';
-        if (!is_file($file) || is_link($file)) {
+        $real = $composerDirectory . '/autoload_real.php';
+
+        return self::classmapText(
+            is_file($file) && !is_link($file) ? (string) file_get_contents($file) : null,
+            is_file($real) && !is_link($real) ? (string) file_get_contents($real) : null,
+        );
+    }
+
+    /** @return array{0: list<string>|null, 1: bool} */
+    private static function classmapText(?string $classmap, ?string $real): array
+    {
+        if ($classmap === null) {
             return [null, false];
         }
-        $text = (string) file_get_contents($file);
-        preg_match_all('/=>\s*\$vendorDir\s*\.\s*\'\/([^\']+)\'/', $text, $matches);
-        $real = $composerDirectory . '/autoload_real.php';
-        $authoritative = is_file($real) && !is_link($real)
-            && preg_match('/setClassMapAuthoritative\(\s*true\s*\)/', (string) file_get_contents($real)) === 1;
+        preg_match_all('/=>\s*\$vendorDir\s*\.\s*\'\/([^\']+)\'/', $classmap, $matches);
+        $authoritative = $real !== null && preg_match('/setClassMapAuthoritative\(\s*true\s*\)/', $real) === 1;
 
         return [array_values(array_unique($matches[1])), $authoritative];
     }

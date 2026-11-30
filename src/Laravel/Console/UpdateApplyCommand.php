@@ -46,6 +46,10 @@ final class UpdateApplyCommand extends UpdateCommand
             if (isset($payload['reason']) && ($text = $this->explain((string) $payload['reason'])) !== null) {
                 $lines[] = $text;
             }
+            foreach ((array) ($payload['refusals'] ?? []) as $refusal) {
+                // The addon that does not go with the new release, and why.
+                $lines[] = '  ' . $refusal['package'] . ': ' . $refusal['requirement'];
+            }
             if ($payload['status'] === UpdateCycleState::ManualRecoveryRequired->value) {
                 $lines[] = 'Finish the rollback: php artisan larena:update:recover --actor=<subject_ref> --confirm=' . ($payload['cycle_id'] ?? '<cycle id>');
             }

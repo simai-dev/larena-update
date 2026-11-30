@@ -15,6 +15,7 @@ use Larena\UpdateClient\Contracts\EntitlementSnapshot;
 use Larena\UpdateClient\Contracts\UpdateManifest;
 use Larena\UpdateClient\Data\UpdateCycleRequest;
 use Larena\UpdateClient\Enums\ArtifactVerificationStatus;
+use Larena\UpdateClient\Packages\AddonCarry;
 use Larena\UpdateClient\Packages\PackageBatch;
 use Larena\UpdateClient\Packages\PackageBatchCandidate;
 use Larena\UpdateClient\Packages\PackageBatchPlan;
@@ -454,6 +455,22 @@ final readonly class SiteUpdateClient
 
             return $this->packageListVerifier()->verify($bytes, $signature, $this->channel(), new \DateTimeImmutable(), $this->packageListState()->seen());
         };
+    }
+
+    /**
+     * The addons of the running release that a set update carries into its new release ({@see AddonCarry}): the signed
+     * package list of the sources (read only when an addon needs a newer version or its archive again), the package
+     * download path with the site key, and the licence of closed packages.
+     */
+    public function addonCarry(): AddonCarry
+    {
+        $source = $this->packageSource();
+
+        return new AddonCarry($this->verifier(), new ReleaseArchiveExtractor(), $this->packageLicence(), function () use ($source): array {
+            [$bytes, $signature, $from] = $source->list();
+
+            return [$this->packageListVerifier()->verify($bytes, $signature, $this->channel(), new \DateTimeImmutable(), $this->packageListState()->seen()), $from];
+        }, $source);
     }
 
     public function packageCandidate(PackageBatch $batch): PackageBatchCandidate
