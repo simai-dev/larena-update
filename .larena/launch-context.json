@@ -243,7 +243,8 @@
     "src/Packages/SiteDeveloperPackageKey.php",
     "tests/Unit/DeveloperKeyDownloadTest.php",
     "src/Packages/AddonOffer.php",
-    "tests/Unit/AddonRightAndReplacedPackagesTest.php"
+    "tests/Unit/AddonRightAndReplacedPackagesTest.php",
+    "tests/Unit/AddedPackageRevisionTest.php"
   ],
   "forbidden_files": [
     "resources/*",

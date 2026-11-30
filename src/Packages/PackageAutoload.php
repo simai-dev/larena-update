@@ -76,7 +76,7 @@ final class PackageAutoload
     /**
      * What an added package brings to the autoloader, read from its archive.
      *
-     * @return array{package:string, version:string, composer:stdClass, classes:array<string,string>}
+     * @return array{package:string, version:string, revision?:?string, composer:stdClass, classes:array<string,string>}
      */
     public static function describe(ReleaseArchiveExtractor $extractor, PackageRelease $release, string $archivePath): array
     {
@@ -130,14 +130,14 @@ final class PackageAutoload
         }
         ksort($classes, SORT_STRING);
 
-        return ['package' => $name, 'version' => $release->version, 'composer' => $composer, 'classes' => $classes];
+        return ['package' => $name, 'version' => $release->version, 'revision' => $release->revision, 'composer' => $composer, 'classes' => $classes];
     }
 
     /**
      * The set's generated files with every added package in them.
      *
      * @param array<string,string>                                                                  $originals {@see originals()}
-     * @param list<array{package:string, version:string, composer:stdClass, classes:array<string,string>}> $added  {@see describe()}
+     * @param list<array{package:string, version:string, revision?:?string, composer:stdClass, classes:array<string,string>}> $added  {@see describe()}
      * @return array<string,string> path => bytes
      */
     public static function render(array $originals, array $added): array
@@ -172,7 +172,7 @@ final class PackageAutoload
                 $versions .= '        ' . var_export($package['package'], true) . " => array(\n"
                     . "            'pretty_version' => " . var_export($package['version'], true) . ",\n"
                     . "            'version' => " . var_export($package['version'] . '.0', true) . ",\n"
-                    . "            'reference' => null,\n"
+                    . "            'reference' => " . var_export($package['revision'] ?? null, true) . ",\n"
                     . "            'type' => " . var_export(self::type($package['composer']), true) . ",\n"
                     . "            'install_path' => __DIR__ . " . var_export('/../' . $package['package'], true) . ",\n"
                     . "            'aliases' => array(),\n"
@@ -202,7 +202,7 @@ final class PackageAutoload
         return $names;
     }
 
-    /** @param list<array{package:string, version:string, composer:stdClass, classes:array<string,string>}> $added */
+    /** @param list<array{package:string, version:string, revision?:?string, composer:stdClass, classes:array<string,string>}> $added */
     private static function installedJson(string $original, array $added): string
     {
         try {
@@ -233,7 +233,13 @@ final class PackageAutoload
             }
             $entry->type = self::type($composer);
             if (isset($composer->extra)) {
-                $entry->extra = $composer->extra;
+                $entry->extra = clone $composer->extra;
+            }
+            // The revision the signed release was built from, where a distribution package keeps it: a backup names
+            // every installed package by its exact revision and refuses a package without one.
+            if (is_string($package['revision'] ?? null)) {
+                $entry->extra ??= new stdClass();
+                $entry->extra->{'larena-distribution'} = (object) ['source_revision' => $package['revision']];
             }
             if (isset($composer->autoload)) {
                 $entry->autoload = $composer->autoload;
