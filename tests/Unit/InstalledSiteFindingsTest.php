@@ -89,6 +89,8 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         mkdir($site . '/releases/ee49efc922b2/public', 0755, true);
         file_put_contents($site . '/releases/ee49efc922b2/' . ReleasePointer::IDENTITY, '{"schema":"larena.release_identity.v1","product":"larena","version":"1.7.20","channel":"test"}');
         Kit::check($pointer->currentVersion() === '1.7.20', 'Without a marker the release identity gives the version.');
+        file_put_contents($site . '/releases/ee49efc922b2/' . ReleasePointer::IDENTITY, '{"schema":"larena.release_identity","schema_version":1,"product":"larena","version":"1.7.21","channel":"test"}');
+        Kit::check($pointer->currentVersion() === '1.7.21', 'The identity named without a version, with schema_version, gives the version too.');
         file_put_contents($site . '/releases/ee49efc922b2/' . ReleasePointer::IDENTITY, '{"schema":"larena.release_identity.v1","product":"other","version":"1.7.20"}');
         Kit::check(Kit::reason(static fn () => $pointer->currentVersion()) === 'release_version_unknown', 'An identity of another product is no version.');
         file_put_contents($site . '/releases/ee49efc922b2/' . ReleaseArchiveExtractor::MARKER, '{"version":"1.0.0"}');
