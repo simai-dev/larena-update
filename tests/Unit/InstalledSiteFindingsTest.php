@@ -85,6 +85,12 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         symlink('releases/ee49efc922b2', $site . '/current');
         $pointer = new ReleasePointer($site);
         Kit::check(Kit::reason(static fn () => $pointer->currentVersion()) === 'release_version_unknown', 'A release named by its commit without a marker has no known version.');
+        // P-022: without a marker, the version the release build wrote into the release's identity.
+        mkdir($site . '/releases/ee49efc922b2/public', 0755, true);
+        file_put_contents($site . '/releases/ee49efc922b2/' . ReleasePointer::IDENTITY, '{"schema":"larena.release_identity.v1","product":"larena","version":"1.7.20","channel":"test"}');
+        Kit::check($pointer->currentVersion() === '1.7.20', 'Without a marker the release identity gives the version.');
+        file_put_contents($site . '/releases/ee49efc922b2/' . ReleasePointer::IDENTITY, '{"schema":"larena.release_identity.v1","product":"other","version":"1.7.20"}');
+        Kit::check(Kit::reason(static fn () => $pointer->currentVersion()) === 'release_version_unknown', 'An identity of another product is no version.');
         file_put_contents($site . '/releases/ee49efc922b2/' . ReleaseArchiveExtractor::MARKER, '{"version":"1.0.0"}');
         Kit::check($pointer->current() === 'ee49efc922b2' && $pointer->currentVersion() === '1.0.0', 'The marker gives the version of an installer release.');
         file_put_contents($site . '/releases/ee49efc922b2/' . ReleaseArchiveExtractor::MARKER, '{"version":"latest"}');

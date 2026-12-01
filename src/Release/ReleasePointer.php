@@ -16,6 +16,9 @@ use RuntimeException;
  */
 final readonly class ReleasePointer
 {
+    /** The release's own identity (schema larena.release_identity.v1), with the version the release build wrote. */
+    public const IDENTITY = 'public/larena-release.json';
+
     private string $site;
 
     /** @param list<ReleaseActivation> $activations */
@@ -46,7 +49,8 @@ final readonly class ReleasePointer
     /**
      * The version the release `current` points to runs: the `version` of its `.larena-release` marker (written by
      * {@see ReleaseArchiveExtractor}, and by the installer for the release it installs), else the release id when it
-     * is a version itself. A release whose version is not known cannot be updated (`release_version_unknown`): the
+     * is a version itself, else the `version` of the release's identity `public/larena-release.json` (the release build
+     * writes it). A release whose version is not known cannot be updated (`release_version_unknown`): the
      * signed release must be compared with what runs.
      */
     public function currentVersion(): ?string
@@ -71,6 +75,17 @@ final readonly class ReleasePointer
         }
         if (self::isVersion($releaseId)) {
             return $releaseId;
+        }
+        // P-022: a release unpacked by hand carries no marker; the release build writes its version into the release's
+        // own identity, public/larena-release.json, which the signed release covers.
+        $identity = rtrim($releaseDirectory, '/') . '/' . self::IDENTITY;
+        if (is_file($identity) && !is_link($identity)) {
+            $data = json_decode((string) file_get_contents($identity, length: 4096), true);
+            $version = is_array($data) && ($data['schema'] ?? null) === 'larena.release_identity.v1' && ($data['product'] ?? null) === 'larena'
+                ? ($data['version'] ?? null) : null;
+            if (is_string($version) && self::isVersion($version)) {
+                return $version;
+            }
         }
 
         throw new RuntimeException('release_version_unknown');
