@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Larena\UpdateClient\Release;
 
+use Larena\Core\Support\SchemaName;
 use RuntimeException;
 
 /**
@@ -16,7 +17,7 @@ use RuntimeException;
  */
 final readonly class ReleasePointer
 {
-    /** The release's own identity (schema larena.release_identity.v1), with the version the release build wrote. */
+    /** The release's own identity (schema larena.release_identity, schema_version 1), with the version the release build wrote. */
     public const IDENTITY = 'public/larena-release.json';
 
     private string $site;
@@ -81,7 +82,7 @@ final readonly class ReleasePointer
         $identity = rtrim($releaseDirectory, '/') . '/' . self::IDENTITY;
         if (is_file($identity) && !is_link($identity)) {
             $data = json_decode((string) file_get_contents($identity, length: 4096), true);
-            $version = is_array($data) && ($data['schema'] ?? null) === 'larena.release_identity.v1' && ($data['product'] ?? null) === 'larena'
+            $version = is_array($data) && SchemaName::is($data, 'larena.release_identity', 1) && ($data['product'] ?? null) === 'larena'
                 ? ($data['version'] ?? null) : null;
             if (is_string($version) && self::isVersion($version)) {
                 return $version;
