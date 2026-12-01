@@ -250,7 +250,8 @@
     "tests/Unit/UpdateActorHintTest.php",
     "src/Packages/AddonCarry.php",
     "src/Packages/CarriedAddons.php",
-    "tests/Unit/AddonCarryTest.php"
+    "tests/Unit/AddonCarryTest.php",
+    ".github/workflows/larena-package-ci.yml"
   ],
   "forbidden_files": [
     "resources/*",

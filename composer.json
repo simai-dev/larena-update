@@ -43,42 +43,47 @@
   "repositories": [
     {
       "type": "path",
-      "url": "../larena-workspace/packages/access",
+      "url": "../access",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/core",
+      "url": "../core",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/filesystem",
+      "url": "../filesystem",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/licensing",
+      "url": "../licensing",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/audit",
+      "url": "../audit",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/ui",
+      "url": "../ui",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/dataview",
+      "url": "../dataview",
       "options": {"symlink": true}
     },
     {
       "type": "path",
-      "url": "../larena-workspace/packages/layout",
+      "url": "../layout",
+      "options": {"symlink": true}
+    },
+    {
+      "type": "path",
+      "url": "../*",
       "options": {"symlink": true}
     }
   ],
