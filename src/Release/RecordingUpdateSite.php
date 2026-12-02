@@ -29,6 +29,9 @@ final class RecordingUpdateSite implements UpdatePreflight, SiteBackup, Database
 
     public bool $restoreVerified = true;
 
+    /** How the copy's database was checked: SiteBackupCopy::RESTORE or ::STRUCTURE. */
+    public string $backupVerification = SiteBackupCopy::RESTORE;
+
     /** @var array<string, string> call => reason code */
     private array $failures = [];
 
@@ -78,7 +81,7 @@ final class RecordingUpdateSite implements UpdatePreflight, SiteBackup, Database
         $ref = 'backup.cycle_' . substr($cycleId, 0, 12) . '.c' . count($this->copies);
         $this->copies[$ref] = $this->database;
 
-        return new SiteBackupCopy($ref, $this->restoreVerified);
+        return new SiteBackupCopy($ref, $this->restoreVerified, $this->backupVerification);
     }
 
     public function restoreDatabase(string $siteRoot, string $backupRef): void

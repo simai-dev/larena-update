@@ -322,7 +322,8 @@ final readonly class ReleaseUpdateCycle
         } catch (Throwable $exception) {
             return $this->block($cycle, $this->reason($exception, 'update_backup_failed'));
         }
-        $cycle = $this->advance($cycle, UpdateCycleState::ExecutionReady, $boundary);
+        // How the copy's database was checked goes into the journal: by steps, the update goes on (P-022 variant «В»).
+        $cycle = $this->advance($cycle, UpdateCycleState::ExecutionReady, $boundary, facts: ['backup_verification' => $copy->verification]);
 
         // 4. Code, maintenance, migrations, switch, activation, health, maintenance off.
         $fromDirectory = $this->releaseDirectory($from);
