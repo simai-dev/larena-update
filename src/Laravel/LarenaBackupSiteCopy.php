@@ -22,7 +22,8 @@ use RuntimeException;
  *   trial restore into a disposable target). Both are durable queue jobs; while one is not finished the adapter
  *   lets `larena:queue-work --max-jobs=1` take the next job and asks `larena:backup:status` again, up to a deadline.
  *   The copy reference is `larena_backup.job_<backup job id>`; the copy counts as verified only when the drill
- *   completed.
+ *   completed, and carries how the drill checked the database (`result.database_verification`: a trial restore, or
+ *   by steps where the host allows no separate database).
  * - restore: `larena:backup:restore <job> --confirm=<job>` — «восстановление поверх сайта», which keeps the current
  *   database as a recovery point first.
  *
@@ -53,14 +54,21 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
         $release = $this->currentRelease($siteRoot);
         $backup = $this->command($release, ['larena:backup:run', '--idempotency-key=update:' . $cycleId . ':backup'], 'update_backup_failed');
         $jobId = self::jobId($backup['job_id'] ?? null, 'update_backup_failed');
-        if ($this->waitFor($release, $jobId, 'update_backup_failed') !== 'completed') {
+        if (($this->waitFor($release, $jobId, 'update_backup_failed')['job_status'] ?? null) !== 'completed') {
             throw new RuntimeException('update_backup_failed');
         }
 
         $drill = $this->command($release, ['larena:backup:drill', $jobId, '--idempotency-key=update:' . $cycleId . ':drill'], 'update_backup_drill_failed');
         $drillId = self::jobId($drill['job_id'] ?? null, 'update_backup_drill_failed');
 
-        return new SiteBackupCopy(self::REF_PREFIX . $jobId, $this->waitFor($release, $drillId, 'update_backup_drill_failed') === 'completed');
+        $drilled = $this->waitFor($release, $drillId, 'update_backup_drill_failed');
+        $result = is_array($drilled['result'] ?? null) ? $drilled['result'] : [];
+
+        return new SiteBackupCopy(
+            self::REF_PREFIX . $jobId,
+            ($drilled['job_status'] ?? null) === 'completed',
+            ($result['database_verification'] ?? null) === SiteBackupCopy::STRUCTURE ? SiteBackupCopy::STRUCTURE : SiteBackupCopy::RESTORE,
+        );
     }
 
     public function restoreDatabase(string $siteRoot, string $backupRef): void
@@ -91,8 +99,12 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
         return ($status['job_status'] ?? null) === 'completed';
     }
 
-    /** Waits for a backup job to end; returns `completed` or the failed terminal status. */
-    private function waitFor(string $release, string $jobId, string $reason): string
+    /**
+     * Waits for a backup job to end; returns its last status (`job_status` is `completed` or a failed terminal one).
+     *
+     * @return array<string,mixed>
+     */
+    private function waitFor(string $release, string $jobId, string $reason): array
     {
         $now = $this->clock ?? static fn (): int => time();
         $deadline = $now() + $this->waitSeconds;
@@ -100,7 +112,7 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
             $status = $this->command($release, ['larena:backup:status', $jobId], $reason);
             $state = $status['job_status'] ?? null;
             if ($state === 'completed' || in_array($state, self::TERMINAL_FAILED, true)) {
-                return (string) $state;
+                return $status;
             }
             if (!is_string($state)) {
                 throw new RuntimeException($reason);

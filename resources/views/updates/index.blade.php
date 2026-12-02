@@ -68,6 +68,7 @@
                     {!! $C::alert(__('larena-update-client::updates.new.incompatible'), 'warning') !!}
                 @endif
                 <p>{{ __('larena-update-client::updates.new.how') }}</p>
+                {!! $C::alert(__('larena-update-client::updates.new.own_copy'), 'info') !!}
             @else
                 {!! $C::alert($reason($check['reason'] ?? null), 'warning', __('larena-update-client::updates.new.failed')) !!}
             @endif

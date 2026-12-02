@@ -115,11 +115,12 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
 
         // Site copy through larena/backup commands: backup job, queue nudges, trial restore job.
         $statuses = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' => ['queued', 'completed'], 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' => ['running', 'completed']];
-        $backupHandler = static function (string $release, array $arguments) use (&$statuses): string {
+        $drillResult = [];
+        $backupHandler = static function (string $release, array $arguments) use (&$statuses, &$drillResult): string {
             return match ($arguments[0]) {
                 'larena:backup:run' => json_encode(['status' => 'passed', 'job_id' => str_repeat('a', 32), 'duplicate' => false]),
                 'larena:backup:drill' => json_encode(['status' => 'passed', 'job_id' => str_repeat('b', 32), 'duplicate' => false]),
-                'larena:backup:status' => json_encode(['status' => 'passed', 'job_status' => array_shift($statuses[$arguments[1]]) ?? 'completed']),
+                'larena:backup:status' => json_encode(['status' => 'passed', 'job_status' => array_shift($statuses[$arguments[1]]) ?? 'completed', 'result' => $drillResult]),
                 'larena:backup:restore' => json_encode(['status' => 'passed', 'job_id' => $arguments[1]]),
                 'larena:queue-work' => 'Processed jobs: 1',
                 default => throw new RuntimeException('unexpected'),
@@ -128,7 +129,7 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $artisan = new FakeArtisanRunner($backupHandler);
         $copy = new LarenaBackupSiteCopy($artisan, 'user:1', sleep: static function (): void {});
         $made = $copy->create($site, 'cycle123');
-        Kit::check($made->ref === 'larena_backup.job_' . str_repeat('a', 32) && $made->restoreVerified, 'A completed backup with a completed drill is a verified copy.');
+        Kit::check($made->ref === 'larena_backup.job_' . str_repeat('a', 32) && $made->restoreVerified && $made->verification === 'restore', 'A completed backup with a completed drill is a verified copy.');
         Kit::check(array_map(static fn (array $call): string => $call['arguments'][0], $artisan->calls) === [
             'larena:backup:run', 'larena:backup:status', 'larena:queue-work', 'larena:backup:status',
             'larena:backup:drill', 'larena:backup:status', 'larena:queue-work', 'larena:backup:status',
@@ -140,6 +141,13 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         Kit::check(Kit::reason(static fn () => $copy->restoreDatabase($site, str_repeat('a', 32))) === 'update_restore_failed', 'Only a copy reference of this adapter is restored.');
         $statuses = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' => ['completed'], 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' => ['failed']];
         Kit::check(!(new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1'))->create($site, 'cycle124')->restoreVerified, 'A failed drill is an unverified copy.');
+        $statuses = [str_repeat('a', 32) => ['completed', 'completed'], str_repeat('b', 32) => ['completed', 'completed']];
+        $drillResult = ['database_verification' => 'structure'];
+        $bySteps = (new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1', sleep: static function (): void {}))->create($site, 'cycle125');
+        Kit::check($bySteps->restoreVerified && $bySteps->verification === 'structure', 'A drill that checked the database by steps is a verified copy checked by steps.');
+        $drillResult = ['database_verification' => 'anything'];
+        Kit::check((new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1', sleep: static function (): void {}))->create($site, 'cycle126')->verification === 'restore', 'An unknown verification reads as a trial restore.');
+        $drillResult = [];
         $statuses = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' => array_fill(0, 10, 'queued')];
         $time = 0;
         $slow = new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1', 60, sleep: static function (): void {}, clock: static function () use (&$time): int { return $time += 40; });

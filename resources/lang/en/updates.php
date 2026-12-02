@@ -23,6 +23,7 @@ return [
         'notes' => 'What is in it',
         'incompatible' => 'The database changes of this version cannot be undone by switching code: a rollback restores the database from the copy.',
         'how' => 'Before installing, the site makes a copy. If the site does not answer as it should afterwards, it goes back to the previous version by itself.',
+        'own_copy' => 'If you need a full copy of the site, make it yourself before the update: on a host that allows no second database the copy of the site cannot be checked by a trial restore and is checked by steps.',
         'failed' => 'The check failed',
         'checked' => 'Checked',
         'check_now' => 'Check now',

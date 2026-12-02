@@ -251,6 +251,14 @@ try {
     cycle_assert($refused->state === UpdateCycleState::Blocked && $refused->reasonCode === 'fixture_backup_failed' && $refused->nextStepIndex === 2, 'A failed copy must stop the cycle.');
     cycle_assert($releases($w['site']) === ['1.1.0', '1.2.0'] && preg_grep('/\Amaintenance/', $w['fake']->journal) === [], 'No code and no maintenance without a copy.');
 
+    // A copy checked by steps (no separate database on the host, P-022 variant «В»): the update goes on, the journal says how.
+    $w = $world('bysteps');
+    $w['fake']->backupVerification = \Larena\UpdateClient\Release\SiteBackupCopy::STRUCTURE;
+    $steps = $w['cycle']->apply($request('update:bysteps'), ...$signed('1.3.0'));
+    $backupStep = array_values(array_filter($w['audit']->events(), static fn (array $e): bool => $e['event'] === 'update.cycle.step_completed' && ($e['facts']['step'] ?? null) === 'backup'))[0] ?? [];
+    cycle_assert($steps->state === UpdateCycleState::Completed && $w['pointer']->current() === '1.3.0', 'A copy checked by steps lets the update go on.');
+    cycle_assert(($backupStep['facts']['backup_verification'] ?? null) === 'structure', 'The journal says the copy was checked by steps.');
+
     // A second cycle in parallel is refused; the same key in parallel runs nothing.
     $w = $world('parallel');
     $nested = [];
