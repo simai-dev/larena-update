@@ -44,6 +44,7 @@
     "src/Release/VerifiedRelease.php",
     "src/Runtime/PdoUpdateExecutionStore.php",
     "tests/Unit/PdoUpdateExecutionStoreTest.php",
+    "tests/Unit/UpdateHistoryBehindTest.php",
     "tests/Unit/ReleaseSignatureVerifierTest.php",
     "src/Release/ReleaseDirectory.php",
     "src/Release/ReleaseArchiveExtractor.php",
