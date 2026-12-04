@@ -30,10 +30,17 @@ final class UpdateStatusCommand extends UpdateCommand
                 $cycles = array_map(static fn (array $row): array => self::cycle($row['snapshot'], $row['updated_at']), $store->latest($limit));
                 $unfinished = $store->findUnfinished();
                 $storeReason = null;
+                try {
+                    // The same rows the rollback reads: does the history reach the release the site runs?
+                    $historyEndsOn = self::historyBehind($store->latest(50), $client->installedRelease());
+                } catch (Throwable) {
+                    $historyEndsOn = null;
+                }
             } catch (Throwable $exception) {
                 $cycles = [];
                 $unfinished = null;
                 $storeReason = self::reason($exception);
+                $historyEndsOn = null;
             }
 
             try {
@@ -60,11 +67,12 @@ final class UpdateStatusCommand extends UpdateCommand
                 'trusted_key_ids' => $client->trustedKeyIds(),
                 'unfinished_cycle' => $unfinished === null ? null : $unfinished->cycleId,
                 'store_reason' => $storeReason,
+                'history_ends_on' => $historyEndsOn,
                 'cycles' => $cycles,
                 'revoked' => $revoked,
                 'key_list' => self::keyList($client),
             ], static fn (mixed $value): bool => $value !== null);
-        }, static function (array $payload): array {
+        }, function (array $payload): array {
             $lines = [
                 'Installed release: ' . ($payload['installed'] ?? 'unknown version, ' . ($payload['version_reason'] ?? '') . ', in releases/' . $payload['current_release']) . ' (channel ' . $payload['channel'] . ').',
                 'Releases on disk: ' . implode(', ', (array) $payload['releases']) . '.',
@@ -83,6 +91,10 @@ final class UpdateStatusCommand extends UpdateCommand
             }
             if (isset($payload['store_reason'])) {
                 $lines[] = 'Update history is not readable: ' . $payload['store_reason'] . ($payload['store_reason'] === 'update_store_unavailable' ? ' (run php artisan migrate).' : '.');
+            }
+            if (isset($payload['history_ends_on'])) {
+                $lines[] = 'Update history ends on release ' . $payload['history_ends_on'] . ', the site runs ' . $payload['current_release'] . ': '
+                    . ($this->explain('update_history_behind') ?? 'the database came back from a copy older than the last updates; their rollback is not available.');
             }
             if (isset($payload['unfinished_cycle'])) {
                 $lines[] = 'An update cycle is not finished: ' . $payload['unfinished_cycle'] . '.';

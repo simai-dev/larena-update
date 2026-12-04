@@ -76,6 +76,38 @@ abstract class UpdateCommand extends Command
         return \Larena\UpdateClient\Laravel\ReleaseInstall::cycle($cycle, $updatedAt);
     }
 
+    /**
+     * The release the update history leaves the site on, when the site runs another one: the history is behind the
+     * code. That happens when the database was put back from a copy older than the last updates outside the updater
+     * (a host's snapshot, a manual restore): the code stays on the newer release, the cycles of those updates and
+     * their copies are gone with the newer database. Null when the history agrees with the running release or says
+     * nothing about it (no finished cycle yet: a site installed or deployed without the updater).
+     *
+     * A completed cycle left the site on its `to`, a rolled back one on its `from`; a failed or refused cycle moved
+     * nothing. The history agrees when any finished cycle left the site on the running release (the order of cycles
+     * changed within one second is not trusted); otherwise the release of the newest finished cycle is returned.
+     *
+     * @param list<array{snapshot: UpdateCycleSnapshot, updated_at: string}> $latest the store's cycles, newest first
+     */
+    final protected static function historyBehind(array $latest, string $running): ?string
+    {
+        $newest = null;
+        foreach ($latest as $row) {
+            $cycle = $row['snapshot'];
+            $left = match ($cycle->state) {
+                \Larena\UpdateClient\Enums\UpdateCycleState::Completed => $cycle->release?->to,
+                \Larena\UpdateClient\Enums\UpdateCycleState::RolledBack => $cycle->release?->from,
+                default => null,
+            };
+            if ($left === $running) {
+                return null;
+            }
+            $newest ??= $left;
+        }
+
+        return $newest;
+    }
+
     final protected static function describeState(string $state): string
     {
         return match ($state) {

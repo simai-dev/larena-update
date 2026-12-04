@@ -33,7 +33,8 @@ final class UpdateRollbackCommand extends UpdateCommand
             $cycleId = trim((string) $this->option('cycle'));
             if ($cycleId === '') {
                 $current = $client->installedRelease();
-                foreach ($store->latest(50) as $row) {
+                $latest = $store->latest(50);
+                foreach ($latest as $row) {
                     $candidate = $row['snapshot'];
                     if ($candidate->state === UpdateCycleState::Completed && $candidate->release?->to === $current) {
                         $cycleId = $candidate->cycleId;
@@ -41,7 +42,10 @@ final class UpdateRollbackCommand extends UpdateCommand
                     }
                 }
                 if ($cycleId === '') {
-                    throw new RuntimeException('update_rollback_not_available');
+                    // The history ends on an older release than the one running: the database came back from an older
+                    // copy outside the updater, the cycle of the last update is not in it — said as such, not as «no
+                    // update to take back».
+                    throw new RuntimeException(self::historyBehind($latest, $current) !== null ? 'update_rollback_history_behind' : 'update_rollback_not_available');
                 }
             }
             $cycle = $store->require($cycleId);

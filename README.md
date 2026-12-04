@@ -63,7 +63,8 @@ health address `GET /_larena/update/health` (answers
   rollback). Without `--confirm` it only says what it would do. Each run reaches
   the update journal as `update.cycle.recovered` or `update.cycle.recovery_failed`
   with `recovered_by`;
-- `larena:update:status` — installed release, releases on disk, recent cycles.
+- `larena:update:status` — installed release, releases on disk, recent cycles
+  (text and `--json` are one list, the one the rollback reads).
 
 Before the first write the preflight checks that the site reaches itself at
 `LARENA_UPDATE_SITE_URL` (else `APP_URL`): the health address must give its JSON
@@ -163,6 +164,14 @@ check page.
 A database restore during a rollback keeps the update history: the cycles are
 carried over the restore. Nothing is installed without an operator running
 `larena:update:apply`.
+
+A database put back from an older copy outside the updater (a host snapshot, a
+manual restore) loses the cycles written after that copy, while the code stays
+on the newer release. Status then says `history_ends_on` (the release the
+history leaves the site on) and the rollback refuses with
+`update_rollback_history_behind`: the record of the last update and its copy
+are not in that database. The next update through `larena:update:apply` can be
+rolled back again.
 
 ## Package batches
 
