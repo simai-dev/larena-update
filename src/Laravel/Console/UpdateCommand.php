@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larena\UpdateClient\Laravel\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Container\Container;
 use Larena\UpdateClient\Data\UpdateCycleSnapshot;
 use RuntimeException;
 use Throwable;
@@ -121,18 +122,28 @@ abstract class UpdateCommand extends Command
         };
     }
 
+    /** The container of the command, or null outside one: a command built by hand has none, whatever the framework's type says. */
+    final protected function container(): ?Container
+    {
+        /** @var Container|null $container */
+        $container = $this->laravel;
+
+        return $container;
+    }
+
     /**
      * The words for a reason code in the site's language (the package's `integrity.reasons`, ru and en), or null when
      * there are none. Only the code is looked up: no server answer and no key ever reaches the text.
      */
     final protected function explain(string $reason): ?string
     {
-        if (preg_match('/\A[a-z][a-z0-9_]{0,99}\z/D', $reason) !== 1 || !isset($this->laravel) || !$this->laravel->bound('translator')) {
+        $container = $this->container();
+        if (preg_match('/\A[a-z][a-z0-9_]{0,99}\z/D', $reason) !== 1 || $container === null || !$container->bound('translator')) {
             return null;
         }
         $key = 'larena-update-client::integrity.reasons.' . $reason;
         try {
-            $text = $this->laravel->make('translator')->get($key);
+            $text = $container->make('translator')->get($key);
         } catch (Throwable) {
             return null;
         }
@@ -154,9 +165,10 @@ abstract class UpdateCommand extends Command
             return null;
         }
         $key = 'larena-update-client::console.hints.' . $reason;
-        if (isset($this->laravel) && $this->laravel->bound('translator')) {
+        $container = $this->container();
+        if ($container !== null && $container->bound('translator')) {
             try {
-                $text = $this->laravel->make('translator')->get($key);
+                $text = $container->make('translator')->get($key);
                 if (is_string($text) && $text !== '' && $text !== $key) {
                     return $text;
                 }

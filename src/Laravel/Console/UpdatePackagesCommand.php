@@ -295,7 +295,8 @@ final class UpdatePackagesCommand extends UpdateCommand
     private function translator(): ?Translator
     {
         try {
-            $translator = isset($this->laravel) && $this->laravel->bound('translator') ? $this->laravel->make('translator') : null;
+            $container = $this->container();
+            $translator = $container !== null && $container->bound('translator') ? $container->make('translator') : null;
         } catch (Throwable) {
             return null;
         }
@@ -307,12 +308,13 @@ final class UpdatePackagesCommand extends UpdateCommand
     private function newerIncompatible(string $version, string $requirement): string
     {
         $fallback = $version . ' is out but does not fit: it needs ' . $requirement;
-        if (!isset($this->laravel) || !$this->laravel->bound('translator')) {
+        $container = $this->container();
+        if ($container === null || !$container->bound('translator')) {
             return $fallback;
         }
         $key = 'larena-update-client::integrity.newer_incompatible';
         try {
-            $text = $this->laravel->make('translator')->get($key, ['version' => $version, 'requirement' => $requirement]);
+            $text = $container->make('translator')->get($key, ['version' => $version, 'requirement' => $requirement]);
         } catch (Throwable) {
             return $fallback;
         }
