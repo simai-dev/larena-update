@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Larena\UpdateClient\Laravel\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Container\Container;
 use Larena\UpdateClient\Integrity\CoreCheck;
 use Larena\UpdateClient\Laravel\Integrity\IntegrityScanJobHandler;
 use Larena\UpdateClient\Laravel\Integrity\SiteIntegrity;
@@ -18,7 +18,9 @@ use Throwable;
  * - `--queue`: the scheduled way — the full check goes to the Larena queue, one portion per job run; without the
  *   queue package, portions run here for at most `--seconds` and the next tick goes on where this one stopped.
  *
- * Exit 0 only for «без изменений»; 1 for «найдены изменения», 2 for «не удалось проверить» (or not yet finished).
+ * Exit codes. A check that ran here: 0 only for «без изменений»; 1 for «найдены изменения», 2 for «не удалось проверить»
+ * (or not yet finished). A full check handed to the queue ends there and says its result there; this run answers for the
+ * main files alone: 0 as signed, 1 changed, 2 they could not be checked.
  */
 final class IntegrityCheckCommand extends Command
 {
@@ -30,7 +32,7 @@ final class IntegrityCheckCommand extends Command
 
     protected $description = 'Check the site files against the signed list of the running release.';
 
-    public function handle(Application $app, SiteIntegrity $integrity): int
+    public function handle(Container $app, SiteIntegrity $integrity): int
     {
         $core = $integrity->guard()->check();
         if ($this->option('queue') && $app->bound(\Larena\Queue\Runtime\DurableQueueDispatcher::class)
@@ -41,7 +43,11 @@ final class IntegrityCheckCommand extends Command
                     IntegrityScanJobHandler::JOB_TYPE, ['trigger' => 'schedule'], 'integrity:' . gmdate('YmdH'), 'integrity:' . bin2hex(random_bytes(8)),
                 ));
 
-                return $this->answer($core, ['state' => 'queued', 'job' => $dispatched->jobId], 2);
+                return $this->answer($core, ['state' => 'queued', 'job' => $dispatched->jobId], match (true) {
+                    $core->ok() => 0,
+                    $core->status === CoreCheck::CHANGED => 1,
+                    default => 2,
+                });
             } catch (Throwable) {
                 // No queue to hand it to: the portions run here.
             }
@@ -71,7 +77,7 @@ final class IntegrityCheckCommand extends Command
             foreach ($core->problems as $path => $problem) {
                 $this->line('  ' . $path . ': ' . $problem);
             }
-            $this->line('Full check: ' . (string) ($full['result'] ?? $full['state'] ?? '?') . (isset($full['reason']) && $full['reason'] !== null ? ' (' . $full['reason'] . ')' : ''));
+            $this->line('Full check: ' . (string) ($full['result'] ?? $full['state'] ?? '?') . (isset($full['reason']) ? ' (' . $full['reason'] . ')' : ''));
         }
 
         return $code;
