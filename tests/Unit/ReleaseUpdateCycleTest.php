@@ -185,6 +185,12 @@ try {
     cycle_assert(in_array('update.cycle.manual_recovery_required', $events($w['audit']), true), 'Manual recovery must reach the audit.');
     cycle_assert(cycle_reason(fn () => $w['cycle']->apply($request('update:after-manual'), ...$signed('1.3.0'))) === 'update_cycle_already_running', 'No cycle may start over an unrecovered one.');
 
+    // The database is whole in neither way: the failure names both copies, whether or not the history could be saved.
+    $lostWorld = $world('lost');
+    $lostWorld['fake']->fail('health')->before['restore'] = static fn () => throw new \Larena\UpdateClient\Release\SiteDatabaseLost(['copy_path' => '/a/database.sql']);
+    cycle_assert(cycle_reason(fn () => $lostWorld['cycle']->apply($request('update:lost'), ...$signed('1.3.0'))) === 'backup_restore_rollback_failed' && $lostWorld['fake']->isDown(), 'A lost database is the outcome of the update, and the site stays closed.');
+    cycle_assert(in_array('update.cycle.manual_recovery_required', $events($lostWorld['audit']), true), 'It reaches the audit.');
+
     // larena:update:recover: the previous release, the database from the copy, maintenance off; audited; once.
     cycle_assert(cycle_reason(fn () => $w['cycle']->recover($failed->cycleId, $failed->revision, 'user:2', false)) === 'update_rollback_database_restore_required'
         && $w['fake']->isDown(), 'Keeping the database after started migrations must be refused without changes.');

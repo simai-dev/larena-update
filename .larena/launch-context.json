@@ -239,6 +239,8 @@
     "src/Laravel/ArtisanCommandFailed.php",
     "src/Laravel/SolutionInstall.php",
     "src/Laravel/SolutionWords.php",
+    "src/Laravel/ReasonWords.php",
+    "src/Release/SiteDatabaseLost.php",
     "src/Solutions/SolutionOperations.php",
     "tests/Unit/SolutionAdminTest.php",
     "src/Packages/PackageDeveloperKey.php",

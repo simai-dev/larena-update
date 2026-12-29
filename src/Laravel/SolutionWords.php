@@ -113,19 +113,6 @@ final readonly class SolutionWords
     /** The words of a reason code (`integrity.reasons.*`), capitalised, or null when there are none. */
     public function explain(string $reason): ?string
     {
-        if ($this->translator === null || preg_match('/\A[a-z][a-z0-9_]{0,99}\z/D', $reason) !== 1) {
-            return null;
-        }
-        $key = 'larena-update-client::integrity.reasons.' . $reason;
-        try {
-            $text = $this->translator->get($key);
-        } catch (Throwable) {
-            return null;
-        }
-        if (!is_string($text) || $text === $key || $text === '') {
-            return null;
-        }
-
-        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+        return ReasonWords::of($this->translator, $reason);
     }
 }

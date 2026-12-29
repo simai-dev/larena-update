@@ -11,6 +11,8 @@ use Larena\UpdateClient\Release\ReleaseDirectory;
 use Larena\UpdateClient\Release\ReleasePointer;
 use Larena\UpdateClient\Release\SiteBackup;
 use Larena\UpdateClient\Release\SiteBackupCopy;
+use Larena\UpdateClient\Release\SiteDatabaseLost;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 /**
@@ -43,6 +45,7 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
         private ?int $commandTimeoutSeconds = null,
         private ?Closure $sleep = null,
         private ?Closure $clock = null,
+        private ?LoggerInterface $logger = null,
     ) {
         if (preg_match('/\A[a-z][a-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9:._-]{0,191}\z/D', $this->actorRef) !== 1) {
             throw new RuntimeException('update_actor_invalid');
@@ -62,6 +65,10 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
         $drillId = self::jobId($drill['job_id'] ?? null, 'update_backup_drill_failed');
 
         $drilled = $this->waitFor($release, $drillId, 'update_backup_drill_failed');
+        // A copy this database server would not take back says why, with its numbers: the site is not touched yet.
+        if (is_string($drilled['failure_reason'] ?? null) && preg_match('/\A(?:backup_server_packet_limit|backup_trial_no_space)(?:\.\d{1,9}){1,2}\z/D', $drilled['failure_reason']) === 1) {
+            throw new RuntimeException($drilled['failure_reason']);
+        }
         $result = is_array($drilled['result'] ?? null) ? $drilled['result'] : [];
 
         return new SiteBackupCopy(
@@ -74,7 +81,16 @@ final readonly class LarenaBackupSiteCopy implements SiteBackup, DatabaseRestore
     public function restoreDatabase(string $siteRoot, string $backupRef): void
     {
         $jobId = self::jobId(str_starts_with($backupRef, self::REF_PREFIX) ? substr($backupRef, strlen(self::REF_PREFIX)) : null, 'update_restore_failed');
-        $this->command($this->currentRelease($siteRoot), ['larena:backup:restore', $jobId, '--confirm=' . $jobId], 'update_restore_failed');
+        try {
+            $this->command($this->currentRelease($siteRoot), ['larena:backup:restore', $jobId, '--confirm=' . $jobId], 'update_restore_failed');
+        } catch (ArtisanCommandFailed $failed) {
+            if ($failed->answered !== SiteDatabaseLost::REASON) {
+                throw $failed;
+            }
+            // The site's log is a file: it is there when the database is not.
+            $this->logger?->critical('Larena update: the database is not restored, the site stays in maintenance mode; both copies are kept.', $failed->copies);
+            throw new SiteDatabaseLost($failed->copies);
+        }
     }
 
     /**

@@ -10,6 +10,7 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Larena\UpdateClient\Laravel\Integrity\IntegrityAccessOperationRegistrar;
+use Larena\UpdateClient\Laravel\ReasonWords;
 use Larena\UpdateClient\Laravel\Integrity\IntegrityPlanReceipts;
 
 /**
@@ -86,12 +87,7 @@ final readonly class UpdatesAdminController
         if ($own !== '') {
             return $own;
         }
-        $key = 'larena-update-client::integrity.reasons.' . (string) $code;
-        $line = $this->translator->get($key);
-        if (is_string($line) && $line !== $key) {
-            return mb_strtoupper(mb_substr($line, 0, 1)) . mb_substr($line, 1);
-        }
 
-        return $this->words('reasons.other', (string) $code);
+        return ReasonWords::of($this->translator, (string) $code) ?? $this->words('reasons.other', (string) $code);
     }
 }

@@ -331,7 +331,7 @@ final readonly class SiteUpdateClient
         $verifyTls = (bool) ($health['verify_tls'] ?? true);
         $healthTimeout = self::int($health['timeout'] ?? null, 10);
         $bypass = new MaintenanceBypass();
-        $copy = new LarenaBackupSiteCopy($this->artisan, $actorRef, self::int($process['backup_wait'] ?? null, 3600));
+        $copy = new LarenaBackupSiteCopy($this->artisan, $actorRef, self::int($process['backup_wait'] ?? null, 3600), logger: $this->logger);
         $store = $this->store();
 
         return new ReleaseUpdateCycle(
