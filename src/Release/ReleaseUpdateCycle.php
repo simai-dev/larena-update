@@ -175,7 +175,8 @@ final readonly class ReleaseUpdateCycle
                 $this->maintenance->leave($previous);
             } catch (Throwable $exception) {
                 $reason = $this->reason($exception, 'update_rollback_'.$stage.'_failed');
-                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;                $failed = $this->saveUnlessLost($cycle->transition(
+                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;
+                $failed = $this->saveUnlessLost($cycle->transition(
                     UpdateCycleState::ManualRecoveryRequired, $cycle->nextStepIndex, $cycle->completedSteps,
                     reasonCode: $reason, rollbackBoundary: $cycle->rollbackBoundary,
                 ), $cycle->revision, $lost);
@@ -260,7 +261,8 @@ final readonly class ReleaseUpdateCycle
                 $this->maintenance->leave($previous);
             } catch (Throwable $exception) {
                 $reason = $this->reason($exception, 'update_recover_'.$stage.'_failed');
-                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;                $failed = $this->saveUnlessLost($cycle->transition(
+                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;
+                $failed = $this->saveUnlessLost($cycle->transition(
                     UpdateCycleState::ManualRecoveryRequired, $cycle->nextStepIndex, $cycle->completedSteps,
                     $cycle->failedStep, $reason, $cycle->rollbackBoundary,
                 ), $cycle->revision, $lost);
