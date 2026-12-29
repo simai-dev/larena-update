@@ -148,6 +148,33 @@ use Larena\UpdateClient\Tests\Support\UpdateClientTestKit as Kit;
         $drillResult = ['database_verification' => 'anything'];
         Kit::check((new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1', sleep: static function (): void {}))->create($site, 'cycle126')->verification === 'restore', 'An unknown verification reads as a trial restore.');
         $drillResult = [];
+        // A copy the server would not take back: the reason comes with its numbers; any other failure stays «unverified».
+        foreach (['backup_server_packet_limit.70.64' => 'backup_server_packet_limit.70.64', 'backup_trial_no_space.82' => 'backup_trial_no_space.82', 'backup_recovery_drill_failed' => null] as $failure => $expected) {
+            $drillRefused = new FakeArtisanRunner(static fn (string $release, array $arguments): string => $arguments[0] === 'larena:backup:status'
+                ? (string) json_encode(['status' => 'passed', 'job_status' => $arguments[1] === str_repeat('a', 32) ? 'completed' : 'failed', 'failure_reason' => $arguments[1] === str_repeat('a', 32) ? null : $failure])
+                : $backupHandler($release, $arguments));
+            $adapter = new LarenaBackupSiteCopy($drillRefused, 'user:1', sleep: static function (): void {});
+            Kit::check($expected === null ? !$adapter->create($site, 'cycle127')->restoreVerified : Kit::reason(static fn () => $adapter->create($site, 'cycle127')) === $expected, 'The reason of the drill comes through.');
+        }
+        // Neither the copy nor the database kept before it went in: both are named, in the exception and in the log.
+        $where = ['copy_path' => '/srv/backups/a/database.sql', 'copy_created_at' => '2026-12-29T07:00:00Z', 'before_restore_path' => '/srv/backups/b/database.sql', 'before_restore_created_at' => '2026-12-29T07:05:00Z'];
+        $lostRunner = new FakeArtisanRunner(static fn (): string => throw \Larena\UpdateClient\Laravel\ArtisanCommandFailed::from('update_restore_failed', "noise\n" . json_encode(['status' => 'failed', 'reason' => 'backup_restore_rollback_failed', 'other' => 'not kept'] + $where)));
+        $log = new MemoryLogger();
+        try {
+            (new LarenaBackupSiteCopy($lostRunner, 'user:1', logger: $log))->restoreDatabase($site, $made->ref);
+            Kit::check(false, 'A lost database is a failure.');
+        } catch (\Larena\UpdateClient\Release\SiteDatabaseLost $lost) {
+            Kit::check($lost->copies === $where && $lost->getMessage() === 'backup_restore_rollback_failed', 'Both copies are named, and nothing else of the output.');
+        }
+        Kit::check(str_contains((string) json_encode($log, JSON_UNESCAPED_SLASHES), '/srv/backups/b/database.sql'), 'The log names them too.');
+        foreach (['ru' => 'Обновление не начато: копию базы нельзя будет вернуть. Самой длинной записи нужно 70 МБ, а предел сервера базы — 64 МБ.', 'en' => 'The update was not started'] as $locale => $begins) {
+            $words = new \Illuminate\Translation\Translator(new \Illuminate\Translation\FileLoader(new \Illuminate\Filesystem\Filesystem(), dirname(__DIR__, 2) . '/resources/lang'), $locale);
+            $words->addNamespace('larena-update-client', dirname(__DIR__, 2) . '/resources/lang');
+            Kit::check(str_starts_with((string) \Larena\UpdateClient\Laravel\ReasonWords::of($words, 'backup_server_packet_limit.70.64'), $begins), 'The refusal names the size and the limit.');
+            $both = (string) \Larena\UpdateClient\Laravel\ReasonWords::of($words, 'backup_restore_rollback_failed', $where);
+            Kit::check(!str_contains($both, ':copy') && !str_contains($both, ':before') && str_contains($both, $where['copy_path']) && str_contains($both, $where['before_restore_created_at']), 'The words name both copies.');
+            Kit::check(\Larena\UpdateClient\Laravel\ReasonWords::of($words, 'no_such_reason') === null && \Larena\UpdateClient\Laravel\ReasonWords::of($words, 'update_backup_unverified') !== null, 'A code without words has none.');
+        }
         $statuses = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' => array_fill(0, 10, 'queued')];
         $time = 0;
         $slow = new LarenaBackupSiteCopy(new FakeArtisanRunner($backupHandler), 'user:1', 60, sleep: static function (): void {}, clock: static function () use (&$time): int { return $time += 40; });

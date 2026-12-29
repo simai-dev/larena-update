@@ -7,12 +7,15 @@ namespace Larena\UpdateClient\Laravel\Console;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\Container;
 use Larena\UpdateClient\Data\UpdateCycleSnapshot;
+use Larena\UpdateClient\Laravel\ReasonWords;
+use Larena\UpdateClient\Release\SiteDatabaseLost;
 use RuntimeException;
 use Throwable;
 
 /**
  * Shared output of the update commands: `--json` prints the payload, otherwise the command's own readable lines.
- * A failure prints only its stable reason code, never an exception text or a path, and the words for that code in the
+ * A failure prints only its stable reason code, never an exception text or a path (but where the two copies
+ * of a lost database stand: a person has to load one of them), and the words for that code in the
  * site's language when the package has them ({@see explain()}).
  */
 abstract class UpdateCommand extends Command
@@ -27,7 +30,7 @@ abstract class UpdateCommand extends Command
         try {
             $payload = $operation();
         } catch (Throwable $exception) {
-            $payload = ['status' => 'failed', 'reason' => self::reason($exception)];
+            $payload = ['status' => 'failed', 'reason' => self::reason($exception)] + ($exception instanceof SiteDatabaseLost ? $exception->copies : []);
         }
         if (($payload['status'] ?? null) === 'failed' && is_string($payload['reason'] ?? null) && !isset($payload['hint'])
             && ($hint = $this->hint($payload['reason'])) !== null) {
@@ -38,7 +41,8 @@ abstract class UpdateCommand extends Command
             $this->line((string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         } elseif (($payload['status'] ?? null) === 'failed' && isset($payload['reason']) && !isset($payload['cycle_id'])) {
             $this->error('Failed: ' . $payload['reason'] . '.');
-            if (($text = $this->explain((string) $payload['reason'])) !== null) {
+            $copies = array_map(strval(...), array_intersect_key($payload, array_flip(SiteDatabaseLost::FACTS)));
+            if (($text = $this->explain((string) $payload['reason'], $copies)) !== null) {
                 $this->error($text);
             }
             if (isset($payload['hint'])) {
@@ -134,24 +138,20 @@ abstract class UpdateCommand extends Command
     /**
      * The words for a reason code in the site's language (the package's `integrity.reasons`, ru and en), or null when
      * there are none. Only the code is looked up: no server answer and no key ever reaches the text.
+     *
+     * @param array<string, string> $facts more names for the words
      */
-    final protected function explain(string $reason): ?string
+    final protected function explain(string $reason, array $facts = []): ?string
     {
         $container = $this->container();
-        if (preg_match('/\A[a-z][a-z0-9_]{0,99}\z/D', $reason) !== 1 || $container === null || !$container->bound('translator')) {
+        if ($container === null || !$container->bound('translator')) {
             return null;
         }
-        $key = 'larena-update-client::integrity.reasons.' . $reason;
         try {
-            $text = $container->make('translator')->get($key);
+            return ReasonWords::of($container->make('translator'), $reason, $facts);
         } catch (Throwable) {
             return null;
         }
-        if (!is_string($text) || $text === $key || $text === '') {
-            return null;
-        }
-
-        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
     }
 
     /**

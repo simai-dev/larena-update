@@ -175,13 +175,14 @@ final readonly class ReleaseUpdateCycle
                 $this->maintenance->leave($previous);
             } catch (Throwable $exception) {
                 $reason = $this->reason($exception, 'update_rollback_'.$stage.'_failed');
-                $failed = $this->store->save($cycle->transition(
+                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;
+                $failed = $this->saveUnlessLost($cycle->transition(
                     UpdateCycleState::ManualRecoveryRequired, $cycle->nextStepIndex, $cycle->completedSteps,
                     reasonCode: $reason, rollbackBoundary: $cycle->rollbackBoundary,
-                ), $cycle->revision);
+                ), $cycle->revision, $lost);
                 $this->record('update.cycle.manual_recovery_required', $failed, ['reason_code' => $reason, 'rollback_stage' => $stage, 'maintenance' => 'on']);
 
-                return new ReleaseRollbackOutcome($failed, $warnings);
+                return $lost === null ? new ReleaseRollbackOutcome($failed, $warnings) : throw $lost;
             }
 
             $rolledBack = $this->store->save($cycle->transition(
@@ -260,13 +261,14 @@ final readonly class ReleaseUpdateCycle
                 $this->maintenance->leave($previous);
             } catch (Throwable $exception) {
                 $reason = $this->reason($exception, 'update_recover_'.$stage.'_failed');
-                $failed = $this->store->save($cycle->transition(
+                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;
+                $failed = $this->saveUnlessLost($cycle->transition(
                     UpdateCycleState::ManualRecoveryRequired, $cycle->nextStepIndex, $cycle->completedSteps,
                     $cycle->failedStep, $reason, $cycle->rollbackBoundary,
-                ), $cycle->revision);
+                ), $cycle->revision, $lost);
                 $this->record('update.cycle.recovery_failed', $failed, ['reason_code' => $reason, 'recover_stage' => $stage, 'recovered_by' => $recoveredBy, 'maintenance' => 'on']);
 
-                return new ReleaseRollbackOutcome($failed, $warnings);
+                return $lost === null ? new ReleaseRollbackOutcome($failed, $warnings) : throw $lost;
             }
 
             $recovered = $this->store->save($cycle->transition(
@@ -416,12 +418,14 @@ final readonly class ReleaseUpdateCycle
             $stage = 'switch';
         }
         $restored = false;
+        $lost = null;
         if ($stage === null && $migrationsStarted) {
             try {
                 $this->restoreDatabase((string) $cycle->rollbackBoundary?->snapshotRef);
                 $restored = true;
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
                 $stage = 'restore';
+                $lost = $exception instanceof SiteDatabaseLost ? $exception : null;
             }
         }
         if ($stage === null && $maintenance) {
@@ -433,14 +437,14 @@ final readonly class ReleaseUpdateCycle
         }
         $rolledBack = $stage === null;
 
-        $failed = $this->store->save($cycle->transition(
+        $failed = $this->saveUnlessLost($cycle->transition(
             $rolledBack ? UpdateCycleState::RecoverableFailed : UpdateCycleState::ManualRecoveryRequired,
             $cycle->nextStepIndex,
             $cycle->completedSteps,
             $step,
             $reason,
             $cycle->rollbackBoundary,
-        ), $cycle->revision);
+        ), $cycle->revision, $lost);
         $facts = ['failed_step' => $step, 'reason_code' => $reason, 'database_restored' => $restored]
             + ($warnings !== [] ? ['warnings' => implode(',', $warnings)] : []);
         if ($rolledBack) {
@@ -449,7 +453,17 @@ final readonly class ReleaseUpdateCycle
             $this->record('update.cycle.manual_recovery_required', $failed, $facts + ['rollback_stage' => (string) $stage, 'maintenance' => $maintenance ? 'on' : 'off']);
         }
 
-        return $failed;
+        return $lost === null ? $failed : throw $lost;
+    }
+
+    /** The history of updates lives in the site's database: when that is lost, a history not saved does not hide it. */
+    private function saveUnlessLost(UpdateCycleSnapshot $next, int $revision, ?SiteDatabaseLost $lost): UpdateCycleSnapshot
+    {
+        try {
+            return $this->store->save($next, $revision);
+        } catch (Throwable $exception) {
+            return $lost === null ? throw $exception : $next;
+        }
     }
 
     /**
